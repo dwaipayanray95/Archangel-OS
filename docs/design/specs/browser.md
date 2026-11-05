@@ -170,7 +170,7 @@ progress line and state views.
 
 - **Not paired**: keep the existing `EmptyState` the other screens use.
 - **New tab, nothing loaded**: wordmark-free, calm: a globe icon, "Where to?",
-  "Type an address, or search. Pages open on this device.", and up to 6
+  "Type an address, or search.", the routing notice above, and up to 6
   most-visited chips from history.
 - **Loading**: the progress line only. No skeletons over the page — a partly
   painted page is better than a spinner.

@@ -84,6 +84,44 @@ void main() {
     });
   });
 
+  group('routing notice', () {
+    const notice =
+        "Pages open on this device, using this device's own internet connection. Routing your browsing through your own server is coming.";
+
+    testWidgets('shown in the new-tab state, once, and "open on this device" is not said twice', (tester) async {
+      await pumpBrowser(tester);
+      expect(find.text(notice), findsOneWidget);
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+      expect(find.textContaining('open on this device'), findsOneWidget);
+    });
+
+    testWidgets('not shown over a loaded page, and gone after navigating', (tester) async {
+      await pumpBrowser(tester);
+      await submitOmnibox(tester, 'example.com');
+      await _settle(tester);
+      expect(find.text(notice), findsNothing);
+      expect(find.text('Where to?'), findsNothing);
+    });
+
+    for (final (label, size) in [
+      ('Desktop window 340', const Size(340, 600)),
+      ('phone 390', const Size(390, 844)),
+      ('wide 1400', const Size(1400, 900)),
+    ]) {
+      testWidgets('no overflow with the notice at $label', (tester) async {
+        final svc = testBrowserService();
+        for (var i = 0; i < 6; i++) {
+          svc.recordVisit('https://site$i.com/page');
+        }
+        await pumpBrowser(tester, size: size, service: svc);
+        expect(tester.takeException(), isNull);
+        expect(find.text(notice), findsOneWidget);
+        expect(find.text('Where to?'), findsOneWidget);
+        expect(find.byKey(const ValueKey('site-site0.com')), findsOneWidget);
+      });
+    }
+  });
+
   group('no overflow', () {
     for (final (label, size) in [
       ('phone 390', const Size(390, 844)),
@@ -411,7 +449,7 @@ void main() {
       svc.recordVisit('https://site0.com/other');
       final h = await pumpBrowser(tester, service: svc);
       expect(find.text('Where to?'), findsOneWidget);
-      expect(find.text('Type an address, or search. Pages open on this device.'), findsOneWidget);
+      expect(find.text('Type an address, or search.'), findsOneWidget);
       final chips = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('site-'));
       expect(chips, findsNWidgets(6));
       expect(find.text('site0.com'), findsOneWidget);

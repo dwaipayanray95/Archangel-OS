@@ -52,7 +52,8 @@ Use `StatusBadge` and `AxPill`.
 ## Layouts
 
 - **Phones** (< 720 wide) use a bottom bar with Home, Apps, Files, Terminal and More.
-  More holds Activity, Services and Settings. Screens go one column wide.
+  More holds Browser, Activity, Services and Settings. Screens go one column
+  wide.
 - **Tablets and Macs** use **Desktop mode** by default: a wallpaper, a top bar,
   free windows, a dock, a launcher and a health widget. It's customisable:
   wallpaper, dock position and size, auto-hide, pinned apps and the widget. The

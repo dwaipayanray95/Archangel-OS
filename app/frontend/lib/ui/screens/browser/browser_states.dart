@@ -83,7 +83,7 @@ class BrowserNewTabView extends StatelessWidget {
       icon: Icons.public,
       iconColor: c.textMuted,
       title: 'Where to?',
-      message: 'Type an address, or search. Pages open on this device.',
+      message: 'Type an address, or search.',
       children: [
         if (mostVisited.isNotEmpty)
           Wrap(
@@ -94,10 +94,24 @@ class BrowserNewTabView extends StatelessWidget {
               for (final v in mostVisited) _SiteChip(key: ValueKey('site-${v.host}'), host: v.host, onTap: () => onOpen(_siteRoot(v.url))),
             ],
           ),
+        AxPill(
+          key: const ValueKey('browser-routing-notice'),
+          label: browserRoutingNotice,
+          icon: Icons.info_outline,
+          fg: c.info,
+          bg: c.infoWash,
+          wrap: true,
+        ),
       ],
     );
   }
 }
+
+/// Told once, in the new-tab state: browsing goes out over this device's own
+/// connection, not the user's server. Calm information, not a warning - the
+/// server-routed browsing it mentions is on the backlog, not broken.
+const browserRoutingNotice =
+    "Pages open on this device, using this device's own internet connection. Routing your browsing through your own server is coming.";
 
 Uri _siteRoot(String url) {
   final u = Uri.parse(url);

@@ -116,6 +116,7 @@ class AxPill extends StatelessWidget {
     this.busy = false,
     this.trailing,
     this.dense = false,
+    this.wrap = false,
   });
 
   final String label;
@@ -126,16 +127,22 @@ class AxPill extends StatelessWidget {
   final Widget? trailing;
   final bool dense;
 
+  /// Lets a longer sentence wrap over several lines instead of being cut off
+  /// with an ellipsis, and fills the width it is given. For the odd pill that
+  /// explains something rather than labelling a status.
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final size = dense ? 14.0 : 16.0;
     return Container(
       constraints: BoxConstraints(minHeight: dense ? 28 : 36),
-      padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 14),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 14, vertical: wrap ? ax.space.sm : 0),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(dense ? ax.radii.pill : ax.radii.md)),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: wrap ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: wrap ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           if (busy)
             SizedBox(
@@ -147,10 +154,11 @@ class AxPill extends StatelessWidget {
             Icon(icon, size: size, color: fg),
           SizedBox(width: ax.space.sm),
           Flexible(
+            fit: wrap ? FlexFit.tight : FlexFit.loose,
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: wrap ? null : 1,
+              overflow: wrap ? null : TextOverflow.ellipsis,
               style: ax.typo.caption.copyWith(color: fg, fontWeight: FontWeight.w600, fontSize: dense ? 12 : 13),
             ),
           ),
