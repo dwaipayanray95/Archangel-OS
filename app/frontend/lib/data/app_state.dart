@@ -7,7 +7,7 @@ import '../ui/theme.dart';
 
 const _kThemeModeKey = kPrefThemeMode;
 const _kAccentKey = kPrefAccent;
-const _kLayoutKey = 'appearance_layout';
+const _kLayoutKey = kPrefLayout;
 const _kUiScaleKey = kPrefUiScale;
 const _kFullScreenKey = kPrefFullScreen;
 const _kStartupSoundKey = kPrefStartupSound;
@@ -216,6 +216,8 @@ class AppState extends ChangeNotifier {
           _accentChoice = v == null ? AxAccent.halo : AxAccent.fromName(v);
         case _kStartupSoundKey:
           _startupSound = v == null ? _defaultStartupSound() : v == 'true';
+        case _kLayoutKey:
+          _layout = v == null ? AxLayout.desktop : AxLayout.values.firstWhere((l) => l.name == v, orElse: () => AxLayout.desktop);
       }
     }
     notifyListeners();

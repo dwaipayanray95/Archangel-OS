@@ -73,6 +73,9 @@ class FakePrefsServer {
   int deleteCalls = 0;
 
   String? valueOf(String key) => _entries[key]?.value;
+
+  /// Every key the server holds.
+  Iterable<String> get keys => _entries.keys;
   bool isDeleted(String key) => _deleted.containsKey(key);
 
   /// Writes a key as another device would have, without a request.

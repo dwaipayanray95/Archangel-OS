@@ -35,6 +35,34 @@ Two rules follow from this and are easy to get wrong:
   reopens the same screens laid out natively.
 - **The token never syncs.** It is the thing that authenticates the sync.
 
+### Device class
+
+The scopes name two classes, `desktop` and `phone`. A device's class is fixed
+by **what it is**, never by its window or by the layout the user picked:
+
+- `phone`: Android and iOS, tablets included.
+- `desktop`: macOS, Windows and Linux.
+
+`AxLayout.simple` / `AxLayout.desktop` is a user choice and is itself a
+`deviceClass` pref, so it is not the class. A narrow Mac window is still a
+`desktop`. The app reads the class once at start-up and sends it as
+`device_class` in every `PATCH`.
+
+The server holds one value per key, so two classes cannot share a key: a phone
+would overwrite a Mac's dock and the Mac would then adopt the phone's. A
+`deviceClass` pref therefore travels under a **wire key** with its class in
+front, `<class>/<key>`, for example `desktop/desk_dock_position`. `scope`
+stays `deviceClass` in the body. The server needs no new behaviour: it stores
+the key as it would any other.
+
+- Sending: the client writes `<own class>/<key>`.
+- Receiving: a key whose prefix is the other class is ignored (not applied,
+  not cached). A prefix equal to our own is stripped and the pref applies. A
+  registered `deviceClass` key that arrives with no prefix is ignored, since
+  no device wrote it as one.
+- Two Macs share their `desktop/…` keys; a phone never reads them.
+- `cloud` keys carry no prefix and reach every class.
+
 ## The endpoint (archangeld — Ray's side, not built yet)
 
 Auth is the existing `X-Archangel-Token` header. Base `/api/v1/prefs`.

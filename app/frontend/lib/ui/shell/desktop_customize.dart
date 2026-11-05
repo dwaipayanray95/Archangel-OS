@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
+import '../../services/wallpaper_service.dart';
 import '../components/ax_button.dart';
 import '../theme.dart';
 import 'desktop_prefs.dart';
+import 'desktop_wallpaper_picker.dart';
 import 'destinations.dart';
 
-/// "Customize the desktop": wallpaper, where the dock sits, how big it is,
+/// "Customize the desktop": wallpaper (built in, or a picture from the
+/// person's server), where the dock sits, how big it is,
 /// whether it hides itself, the health widget and which apps the dock keeps.
 Future<void> showDesktopCustomize(BuildContext context) {
   return showDialog<void>(context: context, builder: (_) => const DesktopCustomizeDialog());
@@ -21,6 +24,12 @@ class DesktopCustomizeDialog extends StatelessWidget {
     final ax = context.ax;
     final c = ax.colors;
     final prefs = context.watch<DesktopPrefs>();
+    WallpaperService? wallpapers;
+    try {
+      wallpapers = Provider.of<WallpaperService>(context);
+    } catch (_) {
+      wallpapers = null;
+    }
     Widget heading(String t) => Padding(
       padding: EdgeInsets.only(top: ax.space.lg, bottom: ax.space.sm),
       child: Text(t, style: ax.typo.label.copyWith(color: c.text)),
@@ -50,7 +59,10 @@ class DesktopCustomizeDialog extends StatelessWidget {
                 children: [
                   Text('Customize the desktop', style: ax.typo.headline.copyWith(color: c.text)),
                   SizedBox(height: ax.space.xs),
-                  Text('Make it yours. Saved on this device.', style: ax.typo.body.copyWith(color: c.textMuted)),
+                  Text(
+                    'Make it yours. Your server keeps it in step across your devices when it can.',
+                    style: ax.typo.body.copyWith(color: c.textMuted),
+                  ),
                 ],
               ),
             ),
@@ -66,23 +78,51 @@ class DesktopCustomizeDialog extends StatelessWidget {
                       runSpacing: ax.space.sm,
                       children: [
                         for (final w in DeskWallpaper.values)
-                          DeskWallpaperSwatch(wallpaper: w, selected: prefs.wallpaper == w, onTap: () => prefs.wallpaper = w),
+                          DeskWallpaperSwatch(
+                            wallpaper: w,
+                            selected: prefs.wallpaperPath == null && prefs.wallpaper == w,
+                            onTap: () {
+                              prefs.wallpaper = w;
+                              prefs.wallpaperPath = null;
+                            },
+                          ),
                       ],
                     ),
+                    if (wallpapers != null) _ServerWallpaper(prefs: prefs, wallpapers: wallpapers),
                     heading('Dock position'),
-                    SegmentedButton<DockPosition>(
-                      key: const ValueKey('dock-position'),
-                      segments: const [
-                        ButtonSegment(value: DockPosition.left, label: Text('Left'), icon: Icon(Icons.align_horizontal_left)),
-                        ButtonSegment(value: DockPosition.bottom, label: Text('Bottom'), icon: Icon(Icons.align_vertical_bottom)),
-                        ButtonSegment(value: DockPosition.right, label: Text('Right'), icon: Icon(Icons.align_horizontal_right)),
-                      ],
-                      selected: {prefs.dockPosition},
-                      onSelectionChanged: (v) => prefs.dockPosition = v.first,
+                    // Icons go when the dialog is too narrow for them.
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final icons = box.maxWidth >= 330;
+                        return SegmentedButton<DockPosition>(
+                          key: const ValueKey('dock-position'),
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: DockPosition.left,
+                              label: const Text('Left'),
+                              icon: icons ? const Icon(Icons.align_horizontal_left) : null,
+                            ),
+                            ButtonSegment(
+                              value: DockPosition.bottom,
+                              label: const Text('Bottom'),
+                              icon: icons ? const Icon(Icons.align_vertical_bottom) : null,
+                            ),
+                            ButtonSegment(
+                              value: DockPosition.right,
+                              label: const Text('Right'),
+                              icon: icons ? const Icon(Icons.align_horizontal_right) : null,
+                            ),
+                          ],
+                          selected: {prefs.dockPosition},
+                          onSelectionChanged: (v) => prefs.dockPosition = v.first,
+                        );
+                      },
                     ),
                     heading('Dock size'),
                     SegmentedButton<DockSize>(
                       key: const ValueKey('dock-size'),
+                      showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(value: DockSize.small, label: Text('Small')),
                         ButtonSegment(value: DockSize.medium, label: Text('Medium')),
@@ -139,16 +179,101 @@ class DesktopCustomizeDialog extends StatelessWidget {
             ),
             Padding(
               padding: EdgeInsets.fromLTRB(ax.space.xl, ax.space.sm, ax.space.xl, ax.space.xl),
-              child: Row(
+              // A Wrap, not a Row: on a narrow screen the buttons stack.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: ax.space.sm,
+                runSpacing: ax.space.sm,
                 children: [
                   AxButton.ghost(label: 'Reset to default', onPressed: prefs.reset),
-                  const Spacer(),
                   AxButton(label: 'Done', onPressed: () => Navigator.of(context).pop()),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "A picture from your server": the choice, and in plain words why it is not
+/// showing when it is not.
+class _ServerWallpaper extends StatelessWidget {
+  const _ServerWallpaper({required this.prefs, required this.wallpapers});
+
+  final DesktopPrefs prefs;
+  final WallpaperService wallpapers;
+
+  Future<void> _choose(BuildContext context) async {
+    final path = await showWallpaperPicker(context);
+    if (path != null) prefs.wallpaperPath = path;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final path = prefs.wallpaperPath;
+    final mine = path != null && wallpapers.path == path;
+    final fileName = path?.substring(path.lastIndexOf('/') + 1);
+    final message = mine ? wallpapers.message : null;
+    final showing = mine && wallpapers.status == WallpaperStatus.ready;
+    return Padding(
+      padding: EdgeInsets.only(top: ax.space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (path == null)
+            Text('Or use a picture from your server.', style: ax.typo.caption.copyWith(color: c.textMuted))
+          else
+            Row(
+              children: [
+                Icon(showing ? Icons.check_circle : Icons.cloud_outlined, size: 16, color: showing ? c.accent : c.textMuted),
+                SizedBox(width: ax.space.sm),
+                Expanded(
+                  child: Text(
+                    fileName!,
+                    key: const ValueKey('wallpaper-server-name'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ax.typo.body.copyWith(color: c.text),
+                  ),
+                ),
+              ],
+            ),
+          if (message != null)
+            Padding(
+              padding: EdgeInsets.only(top: ax.space.xs),
+              child: Text(
+                message,
+                key: const ValueKey('wallpaper-server-message'),
+                style: ax.typo.caption.copyWith(
+                  color: wallpapers.usingSavedCopy || wallpapers.status == WallpaperStatus.loading ? c.textMuted : c.warning,
+                ),
+              ),
+            ),
+          SizedBox(height: ax.space.sm),
+          Wrap(
+            spacing: ax.space.sm,
+            runSpacing: ax.space.sm,
+            children: [
+              AxButton.secondary(
+                key: const ValueKey('wallpaper-server-pick'),
+                label: path == null ? 'Choose from your server…' : 'Choose another…',
+                icon: Icons.cloud_outlined,
+                onPressed: () => _choose(context),
+              ),
+              if (path != null)
+                AxButton.ghost(
+                  key: const ValueKey('wallpaper-server-remove'),
+                  label: 'Use a built-in one',
+                  onPressed: () => prefs.wallpaperPath = null,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

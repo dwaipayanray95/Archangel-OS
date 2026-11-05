@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'archangeld_connection.dart';
 import 'local_kv_store.dart';
 
-// Preference sync, phase 2a. The contract is docs/dev/prefs-sync.md.
+// Preference sync, phases 2a and 2b. The contract is docs/dev/prefs-sync.md.
 //
 // LocalKvStore stays the source of truth for reads: the "live" keys below
 // (the same `appearance_*` keys AppState has always read) hold what the UI
@@ -31,6 +31,31 @@ const kPrefUiScale = 'appearance_ui_scale';
 
 /// Live key of the full-screen state (this device only).
 const kPrefFullScreen = 'appearance_full_screen';
+
+/// Live key of the layout, Simple or Desktop (devices of the same class).
+const kPrefLayout = 'appearance_layout';
+
+/// Live key of the built-in desktop wallpaper (everywhere).
+const kPrefWallpaper = 'desk_wallpaper';
+
+/// Live key of the wallpaper picked from server storage: a path on the
+/// server, never the image (everywhere, it follows the active server).
+const kPrefWallpaperPath = 'desk_wallpaper_path';
+
+/// Live keys of the dock and the health widget (devices of the same class).
+const kPrefDockPosition = 'desk_dock_position';
+const kPrefDockSize = 'desk_dock_size';
+const kPrefDockAutoHide = 'desk_dock_autohide';
+const kPrefDockPinned = 'desk_dock_pinned';
+const kPrefShowWidget = 'desk_show_widget';
+
+/// Live key of the screens that were open, back to front (JSON list of
+/// section names). Which screens, never where: see [kPrefWindowGeometry].
+const kPrefOpenScreens = 'session_open_screens';
+
+/// Live key of the window rectangles (this device only: a rectangle means
+/// nothing on another screen).
+const kPrefWindowGeometry = 'session_window_geometry';
 
 /// The local "Don't take appearance from my server" switch (this device only).
 const kPrefIgnoreServerAppearance = 'prefs_ignore_server_appearance';
@@ -74,13 +99,25 @@ class PrefSpec {
   final bool appearance;
 }
 
+/// The two shapes of device. See "Device class" in docs/dev/prefs-sync.md.
+const Set<String> kDeviceClasses = {'desktop', 'phone'};
+
 /// Every pref the sync knows about. A key that is not here is never pushed,
-/// so nothing leaks by accident. (Layout, dock and the wallpaper are
-/// `deviceClass` or `cloud` prefs that arrive with phase 2b.)
+/// so nothing leaks by accident.
 const Map<String, PrefSpec> kPrefRegistry = {
   kPrefThemeMode: PrefSpec(PrefScope.cloud, appearance: true),
   kPrefAccent: PrefSpec(PrefScope.cloud, appearance: true),
   kPrefStartupSound: PrefSpec(PrefScope.cloud, appearance: true),
+  kPrefWallpaper: PrefSpec(PrefScope.cloud, appearance: true),
+  kPrefWallpaperPath: PrefSpec(PrefScope.cloud, appearance: true),
+  kPrefOpenScreens: PrefSpec(PrefScope.cloud),
+  kPrefLayout: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefDockPosition: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefDockSize: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefDockAutoHide: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefDockPinned: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefShowWidget: PrefSpec(PrefScope.deviceClass, appearance: true),
+  kPrefWindowGeometry: PrefSpec(PrefScope.device),
   kPrefUiScale: PrefSpec(PrefScope.device),
   kPrefFullScreen: PrefSpec(PrefScope.device),
   kPrefIgnoreServerAppearance: PrefSpec(PrefScope.device),
@@ -282,7 +319,7 @@ class PrefsSyncService extends ChangeNotifier {
        _store = store ?? LocalKvStore.instance,
        _now = now ?? DateTime.now,
        _registry = registry,
-       deviceClass = deviceClass ?? _defaultDeviceClass();
+       deviceClass = deviceClass != null && kDeviceClasses.contains(deviceClass) ? deviceClass : _defaultDeviceClass();
 
   final PrefsTransport? _transport;
   final LocalKvStore _store;
@@ -297,14 +334,47 @@ class PrefsSyncService extends ChangeNotifier {
   /// timer off, which is what tests use so no timer is left pending.
   final Duration? pollInterval;
 
-  /// `desktop` or `phone`, sent with every PATCH.
+  /// `desktop` or `phone`, sent with every PATCH. It also names this device's
+  /// share of the server: a `deviceClass` pref travels under the wire key
+  /// `<class>/<key>`, so a phone never sees a Mac's dock.
   final String deviceClass;
 
+  /// Decided by what the device is, never by the window: Android and iOS
+  /// (phones and tablets alike) are `phone`; macOS, Windows and Linux are
+  /// `desktop`. It cannot change while the app runs.
   static String _defaultDeviceClass() =>
       defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS ? 'phone' : 'desktop';
 
   /// AppState sets this so server changes reach what is on screen.
   PrefsApplier? applier;
+  final List<PrefsApplier> _appliers = [];
+
+  /// Another listener for server changes (the desktop prefs). Returns a
+  /// function that stops listening.
+  VoidCallback addApplier(PrefsApplier a) {
+    _appliers.add(a);
+    return () => _appliers.remove(a);
+  }
+
+  // ---- wire keys ----
+
+  /// The key a pref travels under. A `deviceClass` pref is stored on the
+  /// server once per class, because the server holds one value per key.
+  String _wireKey(String key) => _registry[key]?.scope == PrefScope.deviceClass ? '$deviceClass/$key' : key;
+
+  /// The local key for a key that came off the wire, or null when it is not
+  /// ours: it belongs to the other class of device, or it is a `deviceClass`
+  /// pref that arrived without its class.
+  String? _localKey(String wire) {
+    final slash = wire.indexOf('/');
+    if (slash > 0 && kDeviceClasses.contains(wire.substring(0, slash))) {
+      if (wire.substring(0, slash) != deviceClass) return null;
+      final key = wire.substring(slash + 1);
+      final spec = _registry[key];
+      return spec == null || spec.scope == PrefScope.deviceClass ? key : null;
+    }
+    return _registry[wire]?.scope == PrefScope.deviceClass ? null : wire;
+  }
 
   // ---- state ----
 
@@ -558,6 +628,9 @@ class PrefsSyncService extends ChangeNotifier {
     if (applied.isEmpty || !identical(_state, s)) return;
     if (applied.containsValue(null)) await _persistExplicit();
     applier?.call(applied);
+    for (final a in List.of(_appliers)) {
+      a(applied);
+    }
     _lastAdopted = applied.keys.toList();
     if (!_adopted.isClosed) _adopted.add(_lastAdopted);
     notifyListeners();
@@ -655,14 +728,16 @@ class PrefsSyncService extends ChangeNotifier {
     if (raw is Map) {
       for (final e in raw.entries) {
         final entry = PrefEntry.fromJson(e.value);
-        if (e.key is String && entry != null) entries[e.key as String] = entry;
+        final key = e.key is String ? _localKey(e.key as String) : null;
+        if (key != null && entry != null) entries[key] = entry;
       }
     }
     final deleted = <String, int>{};
     final rawDeleted = body['deleted'];
     if (rawDeleted is List) {
       for (final d in rawDeleted) {
-        if (d is Map && d['key'] is String) deleted[d['key'] as String] = (d['rev'] as num?)?.toInt() ?? 0;
+        final key = d is Map && d['key'] is String ? _localKey(d['key'] as String) : null;
+        if (key != null) deleted[key] = ((d as Map)['rev'] as num?)?.toInt() ?? 0;
       }
     }
     return _GetResult(rev, entries, deleted);
@@ -723,9 +798,9 @@ class PrefsSyncService extends ChangeNotifier {
       'device': _deviceId,
       'device_class': deviceClass,
       'entries': {
-        for (final e in sent.entries) e.key: {'value': e.value, 'scope': _registry[e.key]!.scope.name},
+        for (final e in sent.entries) _wireKey(e.key): {'value': e.value, 'scope': _registry[e.key]!.scope.name},
       },
-      'deleted': sentDeleted.toList()..sort(),
+      'deleted': [for (final k in sentDeleted) _wireKey(k)]..sort(),
     });
     if (!identical(_state, s)) return false;
     if (reply.notFound) {
@@ -743,7 +818,8 @@ class PrefsSyncService extends ChangeNotifier {
     if (rawRejected is Map) {
       for (final e in rawRejected.entries) {
         final entry = PrefEntry.fromJson(e.value);
-        if (e.key is String && entry != null) rejected[e.key as String] = entry;
+        final key = e.key is String ? _localKey(e.key as String) : null;
+        if (key != null && entry != null) rejected[key] = entry;
       }
     }
     for (final e in sent.entries) {

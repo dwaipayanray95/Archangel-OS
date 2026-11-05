@@ -13,7 +13,9 @@ import '../../main.dart' show ArchangelApp;
 import '../../services/archangeld_connection.dart';
 import '../../services/hotkey_service.dart';
 import '../../services/monitoring_service.dart';
+import '../../services/prefs_sync_service.dart';
 import '../../services/server_registry.dart';
+import '../../services/wallpaper_service.dart';
 import '../../services/window_service.dart';
 import '../screens/home/home_logic.dart';
 import '../components/ax_glass.dart';
@@ -24,6 +26,7 @@ import '../components/confirm_dialog.dart';
 import '../theme.dart';
 import 'desktop_customize.dart';
 import 'desktop_prefs.dart';
+import 'desktop_session.dart';
 import 'destinations.dart';
 import 'server_switcher.dart';
 import 'status_strip.dart';
@@ -231,6 +234,16 @@ class DesktopWindows extends ChangeNotifier {
 
   bool get isEmpty => _windows.isEmpty;
 
+  /// Whether the first layout (or a restored session) has been laid out.
+  bool get seeded => _seeded;
+
+  /// The open screens, back to front.
+  List<AxSection> get openOrder => [for (final w in stacked) w.section];
+
+  /// Where each open screen floats. A maximized or snapped window reports the
+  /// size it goes back to, not the screen-filling one.
+  Map<AxSection, Rect> get geometry => {for (final w in _windows) w.section: w.restoreRect ?? w.rect};
+
   DeskWindow? windowFor(AxSection s) {
     for (final w in _windows) {
       if (w.section == s) return w;
@@ -261,10 +274,23 @@ class DesktopWindows extends ChangeNotifier {
   /// empty). Doesn't notify: it is called while building.
   ///
   /// [rightInset] keeps the windows clear of the health widget.
-  void ensureDefaults({double rightInset = 0}) {
+  ///
+  /// With a [session] the same screens come back instead, in their order:
+  /// each at the rectangle this device remembers for it, or, with none (a
+  /// session from another device, or a screen opened since), laid out the
+  /// way a newly opened window is. Rectangles are never taken from anywhere
+  /// else. An empty session is an empty desk, as it was left.
+  void ensureDefaults({double rightInset = 0, DeskSession? session}) {
     if (_seeded) return;
     _seeded = true;
     if (_windows.isNotEmpty) return;
+    if (session != null) {
+      for (final s in session.open) {
+        final r = session.geometry[s];
+        _add(s, r ?? _cascadeRect(_windows.length));
+      }
+      return;
+    }
     final a = Size(math.max(kDeskMinWindow.width * 2 + 64, area.width - rightInset), area.height);
     final homeW = math.min(380.0, a.width * 0.32);
     _add(AxSection.home, Rect.fromLTWH(20, 12, homeW, math.max(kDeskMinWindow.height, a.height - 24)));
@@ -284,16 +310,20 @@ class DesktopWindows extends ChangeNotifier {
     );
   }
 
+  /// Where a newly opened window goes when the [n]th is already open.
+  Rect _cascadeRect(int n) {
+    final width = math.max(kDeskMinWindow.width, math.min(820.0, area.width - 120));
+    final height = math.max(kDeskMinWindow.height, math.min(580.0, area.height - 40));
+    return Rect.fromLTWH(60.0 + (n % 6) * 32, 20.0 + (n % 6) * 26, width, height);
+  }
+
   void _add(AxSection s, Rect r) => _windows.add(DeskWindow(section: s, rect: _clamp(r), z: ++_z));
 
   /// Opens [s] (or brings it back from the dock) in front of the others.
   void open(AxSection s) {
     final w = windowFor(s);
     if (w == null) {
-      final n = _windows.length;
-      final width = math.max(kDeskMinWindow.width, math.min(820.0, area.width - 120));
-      final height = math.max(kDeskMinWindow.height, math.min(580.0, area.height - 40));
-      _add(s, Rect.fromLTWH(60.0 + (n % 6) * 32, 20.0 + (n % 6) * 26, width, height));
+      _add(s, _cascadeRect(_windows.length));
     } else {
       w.minimized = false;
       w.z = ++_z;
@@ -557,6 +587,8 @@ class DesktopModeView extends StatefulWidget {
 }
 
 class _DesktopModeViewState extends State<DesktopModeView> {
+  /// What the wallpaper service was last pointed at (path, server, reachable).
+  String? _wallpaperStamp;
   bool _switcherOpen = false;
   List<AxSection> _switcherApps = [];
   int _switcherIndex = 0;
@@ -743,6 +775,7 @@ class _DesktopModeViewState extends State<DesktopModeView> {
     widget.windows.snapEnabled = prefs.snapToEdges;
     final reserve = prefs.reserve;
     final ax = context.ax;
+    final picture = _wallpaperPicture(context, prefs);
     return Column(
       children: [
         _TopBar(
@@ -754,7 +787,9 @@ class _DesktopModeViewState extends State<DesktopModeView> {
         Expanded(
           child: Stack(
             children: [
-              Positioned.fill(child: DeskWallpaperView(wallpaper: prefs.wallpaper)),
+              Positioned.fill(
+                child: DeskWallpaperView(wallpaper: prefs.wallpaper, image: picture),
+              ),
               // The bare desktop: right-click (or long-press) for its menu.
               Positioned.fill(
                 child: GestureDetector(
@@ -784,7 +819,9 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
-                          child: IgnorePointer(child: _EmptyDesk(hasWindows: widget.windows.visible.isNotEmpty)),
+                          child: IgnorePointer(
+                            child: _EmptyDesk(hasWindows: widget.windows.visible.isNotEmpty, hasPicture: picture != null),
+                          ),
                         ),
                         if (ghost != null)
                           Positioned.fromRect(
@@ -853,6 +890,35 @@ class _DesktopModeViewState extends State<DesktopModeView> {
         ),
       ],
     );
+  }
+
+  /// The picture to lay over the wallpaper, or null. Points the wallpaper
+  /// service at the pref whenever the path, the server or the connection
+  /// changes; without a service (or a picture) the built-in wallpaper shows.
+  ImageProvider? _wallpaperPicture(BuildContext context, DesktopPrefs prefs) {
+    WallpaperService? service;
+    String? serverKey;
+    bool? reachable;
+    try {
+      service = Provider.of<WallpaperService>(context);
+      serverKey = context.select<PrefsSyncService, String?>((s) => s.serverKey);
+    } catch (_) {
+      // Not provided (a bare shell): the built-in wallpaper is all there is.
+    }
+    try {
+      reachable = context.select<ArchangeldConnection, bool?>((c) => c.reachable);
+    } catch (_) {}
+    if (service == null) return null;
+    final path = prefs.wallpaperPath;
+    final stamp = '$path|$serverKey|$reachable';
+    if (stamp != _wallpaperStamp) {
+      _wallpaperStamp = stamp;
+      final target = service;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(target.show(path, serverKey: serverKey));
+      });
+    }
+    return path != null && service.path == path ? service.image : null;
   }
 
   void _commitSwitcherTarget(AxSection s) {
@@ -990,15 +1056,20 @@ class _AppSwitcherTile extends StatelessWidget {
 
 /// Paints a [DeskWallpaper]. [DeskWallpaper.halo] is transparent: the
 /// theme's own backdrop shows through.
+///
+/// With an [image] (a picture from the person's server) it covers the scene;
+/// a picture that cannot be decoded just leaves the scene showing.
 class DeskWallpaperView extends StatelessWidget {
-  const DeskWallpaperView({super.key, required this.wallpaper});
+  const DeskWallpaperView({super.key, required this.wallpaper, this.image});
   final DeskWallpaper wallpaper;
+  final ImageProvider? image;
 
   @override
   Widget build(BuildContext context) {
     final base = wallpaper.base;
-    if (base == null) return const SizedBox.expand();
     final second = wallpaper.secondGlow;
+    final picture = image;
+    if (base == null && picture == null) return const SizedBox.expand();
     return IgnorePointer(
       child: DecoratedBox(
         key: ValueKey('wallpaper-${wallpaper.name}'),
@@ -1006,8 +1077,18 @@ class DeskWallpaperView extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (second != null) DecoratedBox(decoration: BoxDecoration(gradient: second)),
-            DecoratedBox(decoration: BoxDecoration(gradient: wallpaper.gradient)),
+            if (base != null) ...[
+              if (second != null) DecoratedBox(decoration: BoxDecoration(gradient: second)),
+              DecoratedBox(decoration: BoxDecoration(gradient: wallpaper.gradient)),
+            ],
+            if (picture != null)
+              Image(
+                key: const ValueKey('wallpaper-picture'),
+                image: picture,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
           ],
         ),
       ),
@@ -1246,9 +1327,13 @@ Future<String?> showDeskMenu(BuildContext context, Offset at, List<DeskMenuItem>
 }
 
 class _EmptyDesk extends StatelessWidget {
-  const _EmptyDesk({required this.hasWindows});
+  const _EmptyDesk({required this.hasWindows, this.hasPicture = false});
 
   final bool hasWindows;
+
+  /// A picture from the server is the wallpaper: pictures are mostly busy
+  /// and dark enough for the light wordmark.
+  final bool hasPicture;
 
   @override
   Widget build(BuildContext context) {
@@ -1261,7 +1346,9 @@ class _EmptyDesk extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final isDarkWallpaper = prefs.wallpaper == DeskWallpaper.halo
+    final isDarkWallpaper = hasPicture
+        ? true
+        : prefs.wallpaper == DeskWallpaper.halo
         ? Theme.of(context).brightness == Brightness.dark
         : prefs.wallpaper != DeskWallpaper.mist;
 

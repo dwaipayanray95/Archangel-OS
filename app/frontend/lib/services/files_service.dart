@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -24,6 +25,40 @@ String uniqueFileName(String name, bool Function(String candidate) exists) {
     i++;
   }
   return '$stem ($i)$ext';
+}
+
+/// How a quiet read of a server file or folder went (see
+/// [FilesService.peekDirectory] and [FilesService.fetchFileBytes]).
+enum FileAccess {
+  ok,
+
+  /// The server answered and the path is not there (deleted or moved).
+  notFound,
+
+  /// The server answered and said no.
+  denied,
+
+  /// No answer: not paired, offline, timed out or a server error.
+  unreachable,
+}
+
+/// A folder listing read without touching what the Files screen shows.
+class DirectoryPeek {
+  const DirectoryPeek(this.access, [this.listing]);
+  final FileAccess access;
+  final DirectoryListingModel? listing;
+}
+
+/// A file read without touching what the Files screen shows.
+class FileFetch {
+  const FileFetch(this.access, {this.bytes, this.tooLarge = false});
+  final FileAccess access;
+
+  /// The whole file, only when [access] is [FileAccess.ok] and it was not too large.
+  final Uint8List? bytes;
+
+  /// The file is bigger than the limit asked for; nothing past the limit was kept.
+  final bool tooLarge;
 }
 
 class DownloadResult {
@@ -360,6 +395,70 @@ class FilesService extends ChangeNotifier {
       debugPrint('Error downloading file $path: $e');
     }
     return null;
+  }
+
+  /// Lets this service reach the server without opening the Files screen
+  /// (the wallpaper uses it). Does not load anything.
+  void attachBackend(ArchangeldConnection backend) => _backend = backend;
+
+  static FileAccess _accessFor(int status) => status == 401 || status == 403
+      ? FileAccess.denied
+      : status >= 400 && status < 500
+      ? FileAccess.notFound
+      : FileAccess.unreachable;
+
+  /// Lists [path] for a picker or a quiet check. Unlike [loadDirectory] it
+  /// changes nothing the Files screen shows and never throws.
+  Future<DirectoryPeek> peekDirectory(String path) async {
+    final backend = _backend;
+    if (backend == null || !backend.isPaired || backend.token == null) return const DirectoryPeek(FileAccess.unreachable);
+    final client = _client ?? http.Client();
+    try {
+      final res = await client
+          .get(backend.filesListHttpUri(path), headers: {'X-Archangel-Token': backend.token!})
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return DirectoryPeek(_accessFor(res.statusCode));
+      final listing = DirectoryListingModel.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      return listing.readable ? DirectoryPeek(FileAccess.ok, listing) : const DirectoryPeek(FileAccess.denied);
+    } catch (e) {
+      debugPrint('Error listing directory $path: $e');
+      return const DirectoryPeek(FileAccess.unreachable);
+    } finally {
+      if (_client == null) client.close();
+    }
+  }
+
+  /// Downloads [path] without keeping more than [maxBytes] of it: a file that
+  /// is bigger comes back as [FileFetch.tooLarge] and the rest is never read.
+  /// Never throws.
+  Future<FileFetch> fetchFileBytes(String path, {required int maxBytes}) async {
+    final backend = _backend;
+    if (backend == null || !backend.isPaired || backend.token == null) return const FileFetch(FileAccess.unreachable);
+    final client = _client ?? http.Client();
+    try {
+      final req = http.Request('GET', backend.filesDownloadHttpUri(path))..headers['X-Archangel-Token'] = backend.token!;
+      final streamed = await client.send(req).timeout(const Duration(seconds: 8));
+      if (streamed.statusCode != 200) return FileFetch(_accessFor(streamed.statusCode));
+      final declared = streamed.contentLength;
+      if (declared != null && declared > maxBytes) return const FileFetch(FileAccess.ok, tooLarge: true);
+      final out = BytesBuilder(copy: false);
+      var tooLarge = false;
+      await () async {
+        await for (final chunk in streamed.stream) {
+          out.add(chunk);
+          if (out.length > maxBytes) {
+            tooLarge = true;
+            break;
+          }
+        }
+      }().timeout(const Duration(seconds: 60));
+      return tooLarge ? const FileFetch(FileAccess.ok, tooLarge: true) : FileFetch(FileAccess.ok, bytes: out.takeBytes());
+    } catch (e) {
+      debugPrint('Error fetching file $path: $e');
+      return const FileFetch(FileAccess.unreachable);
+    } finally {
+      if (_client == null) client.close();
+    }
   }
 
   /// Uploads need a paired server. Servers that are too old answer 404 to

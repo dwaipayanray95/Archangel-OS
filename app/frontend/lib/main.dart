@@ -13,6 +13,7 @@ import 'services/files_service.dart';
 import 'services/monitoring_service.dart';
 import 'services/prefs_sync_service.dart';
 import 'services/update_check_service.dart';
+import 'services/wallpaper_service.dart';
 import 'services/wireguard_controller.dart';
 import 'services/hotkey_service.dart';
 import 'services/server_registry.dart';
@@ -24,6 +25,7 @@ import 'ui/prefs_sync_binder.dart';
 import 'ui/screens/browser/web_view_host.dart';
 import 'ui/shell/archangel_shell.dart';
 import 'ui/shell/desktop_prefs.dart';
+import 'ui/shell/desktop_session.dart';
 import 'ui/theme.dart';
 
 void main() async {
@@ -51,15 +53,19 @@ class ArchangelApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => DesktopPrefs()..load()),
         ChangeNotifierProvider(create: (_) => ServerRegistry()..load()),
         ChangeNotifierProvider(create: (_) => WireGuardController()..bootstrap()),
         ChangeNotifierProvider(create: (_) => ArchangeldConnection()..load()),
         // Settings that follow the person between devices. Local values render first; sync lands after (see docs/dev/prefs-sync.md).
         ChangeNotifierProvider(create: (ctx) => PrefsSyncService(transport: HttpPrefsTransport(ctx.read<ArchangeldConnection>()))),
+        ChangeNotifierProvider(create: (ctx) => DesktopPrefs(sync: ctx.read<PrefsSyncService>())..load()),
         ChangeNotifierProvider(create: (ctx) => AppState(sync: ctx.read<PrefsSyncService>())..loadAppearance()),
+        Provider(create: (ctx) => DeskSessionStore(sync: ctx.read<PrefsSyncService>())),
         ChangeNotifierProvider(create: (_) => MonitoringService()),
         ChangeNotifierProvider(create: (_) => FilesService()),
+        ChangeNotifierProvider(
+          create: (ctx) => WallpaperService(source: FilesWallpaperSource(ctx.read<FilesService>(), ctx.read<ArchangeldConnection>())),
+        ),
         ChangeNotifierProvider(create: (_) => BrowserService()..load()),
         ChangeNotifierProvider(create: (_) => ContainersService()),
         ChangeNotifierProvider(create: (_) => DevopsService()),
