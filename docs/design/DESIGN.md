@@ -80,4 +80,5 @@ least 3 s, then fades.
 | Files | signed off | built |
 | Activity | signed off | built |
 | Services | signed off | built |
+| Browser | waiting for sign-off | built (phase 1) |
 | Setup wizard | partly | partly |

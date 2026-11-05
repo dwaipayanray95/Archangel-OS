@@ -154,11 +154,19 @@ appearance from my server" switch before applying anything visual.
 - Prefs are **not** encrypted. They sit on the user's own VPS behind the tunnel,
   readable by anyone with the token or root, so nothing sensitive goes in:
   no cookies (decided — no cookie sync in v1), no credentials, no SSH key.
-- **Browsing history is the sharp edge.** It is ordinary prefs data by shape but
-  not by sensitivity. Before history syncs (phase 2c), decide whether the blob
-  is encrypted client-side with the `credential_crypto.dart` passphrase key.
-  Leaving it plaintext means a leaked token exposes browsing history. Ray's
-  call, and it is a real one.
+- **Browsing history is encrypted** (decided by Ray, 2026-11-05). It is ordinary
+  prefs data by shape but not by sensitivity, so when history syncs its blob is
+  encrypted client-side with the `credential_crypto.dart` passphrase key and the
+  server stores opaque ciphertext. Three consequences to design for:
+  - the server can never do anything with history — no server-side search, no
+    suggestions, no de-duplication across devices;
+  - a device that has not been unlocked this session cannot read synced history,
+    so the browser must work with history unavailable rather than empty-looking;
+  - losing the passphrase loses the synced history. Say so where the user turns
+    it on, not after.
+
+  Bookmarks stay plaintext: they are low-sensitivity, and keeping them readable
+  means they still sync on a device that has not been unlocked.
 - One shared token per server means prefs are per-**server**, not per-**person**.
   Key the server's storage `(account_id, key)` with `account_id = "default"`
   from day one, so multi-user later is not a migration.

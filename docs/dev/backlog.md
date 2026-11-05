@@ -113,6 +113,38 @@ Ordered by priority inside each group. Tick items off here as they ship.
 - [ ] Reduced motion: when the OS "Reduce motion" setting is on, replace window/launcher/chart animations with simple fades.
 - [ ] "Run an app" as the prototype's 3-step pop-up (works today as a full page).
 
+### Browser back burner (Ray, 2026-11-05)
+
+Phase 1 of the Browser shipped (see `docs/design/specs/browser.md`). These are
+parked, in the order they would be picked up:
+
+- [ ] **Bookmarks and history sync** (was "phase 2c"): move `LocalBrowserStore`
+      to a syncing store. No screen changes — phase 1 built the seam for it.
+      Needs the prefs endpoint first, and the history blob is **encrypted
+      client-side** with the `credential_crypto.dart` passphrase key (decided by
+      Ray, 2026-11-05), so it also needs the passphrase-prompt flow.
+- [ ] **Cookie sync.** Decided against for v1: logins are per-device. Android
+      cannot enumerate its cookie jar (only `getCookie(url)`, with no expiry or
+      flags), so any sync is lossy, and session cookies on the server would make
+      a leaked token a master key to every logged-in account.
+- [ ] **Routing browsing through the user's own server.** Today the tunnel is
+      management-only (`infra/scripts/wireguard_setup.sh` routes
+      `${WG_SUBNET}.1/32`, no NAT, no resolver), so pages load over the device's
+      own connection. The Browser now says so in plain words as work in
+      progress. Doing it for real needs `ip_forward`, `MASQUERADE` wg0→eth0, a
+      resolver and `allowed_ips: 0.0.0.0/0` — and WireGuard routes per device,
+      not per app, so it sends *every* app's traffic through the VPS. See
+      Phase 5.
+- [ ] **Remote tab**: one page rendered server-side and streamed (CDP
+      screencast over the existing websocket), started and stopped explicitly so
+      the RAM and CPU cost stays visible. For pages that need the server's IP,
+      heavy pages, downloads straight to server storage, and opening something
+      sketchy away from the device. Needs its own spec.
+- [ ] **Server-compiled content blocking** (EasyList compiled on the server,
+      ruleset fetched by the app) — works identically on macOS and Android and
+      updates without an app release.
+- [ ] Find-in-page, downloads to server storage, reader mode, per-tab mute.
+
 ## Phases
 
 - **Phase 3 — Safety net:** backups ("Back up now"), restore, move to a new server, alerts, metrics history.

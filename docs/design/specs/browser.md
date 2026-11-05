@@ -35,12 +35,20 @@ Out (later phases, do not build now):
 - Cookie sync. Locked decision: **logins are per-device in v1.** Do not read,
   write or transmit cookies.
 - "Save to server" downloads, server-compiled blocklists, remote tab.
-- Any copy that claims traffic goes through the user's server. The tunnel is
-  management-only today (`infra/scripts/wireguard_setup.sh` routes
-  `${WG_SUBNET}.1/32` only, with no NAT), so that claim would be false.
-  **Decided 27 Oct: phase 1 keeps the split tunnel.** The browser uses the
-  device's own internet connection, says nothing about egress either way, and
-  shows no routing status. Full-tunnel is a later, opt-in feature.
+- Routing browsing through the user's server. The tunnel is management-only
+  today (`infra/scripts/wireguard_setup.sh` routes `${WG_SUBNET}.1/32` only,
+  with no NAT), so pages load over the device's own connection.
+  **Decided 27 Oct: phase 1 keeps the split tunnel.** Full-tunnel is a later
+  feature (backlog, Phase 5).
+  **Amended 5 Nov (Ray): tell the user, as work in progress.** The browser says
+  in plain words that pages open on this device over this device's own
+  connection, and that routing browsing through their own server is coming. It
+  lives in the new-tab state, where a beginner reads it once, and it is never a
+  warning or an error — the calm `AxPill`/info treatment, not the warning one.
+  It must not appear over a loaded page, and it must not nag on every
+  navigation. Exact words, so the prototype and the app agree:
+  "Pages open on this device, using this device's own internet connection.
+  Routing your browsing through your own server is coming."
 
 ## Engine facts
 
