@@ -15,41 +15,61 @@ class _StateFrame extends StatelessWidget {
   final String? message;
   final List<Widget> children;
 
+  /// Below this much height the frame switches to its compact form (smaller
+  /// padding, icon and gaps), e.g. in a short Desktop-mode window.
+  static const double compactMaxHeight = 360;
+
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: EdgeInsets.all(ax.space.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconTheme(
-                data: IconThemeData(color: iconColor, size: 40),
-                child: icon,
-              ),
-              SizedBox(height: ax.space.md),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: ax.typo.title.copyWith(color: c.text),
-              ),
-              if (message != null) ...[
-                SizedBox(height: ax.space.sm),
-                Text(
-                  message!,
-                  textAlign: TextAlign.center,
-                  style: ax.typo.body.copyWith(color: c.textMuted),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Adapt to the height this widget is actually given. Unbounded height
+        // (inside a scroll view or a shrink-wrapped Column) keeps the roomy form.
+        final bounded = constraints.maxHeight.isFinite;
+        final compact = bounded && constraints.maxHeight < compactMaxHeight;
+        final gap = compact ? ax.space.sm : ax.space.md;
+        final content = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: EdgeInsets.all(compact ? ax.space.md : ax.space.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(color: iconColor, size: compact ? 28 : 40),
+                  child: icon,
                 ),
+                SizedBox(height: gap),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: ax.typo.title.copyWith(color: c.text),
+                ),
+                if (message != null) ...[
+                  SizedBox(height: compact ? ax.space.xs : ax.space.sm),
+                  Text(
+                    message!,
+                    textAlign: TextAlign.center,
+                    style: ax.typo.body.copyWith(color: c.textMuted),
+                  ),
+                ],
+                for (final w in children) ...[SizedBox(height: compact ? ax.space.md : ax.space.lg), w],
               ],
-              for (final w in children) ...[SizedBox(height: ax.space.lg), w],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+        if (!bounded) return Center(child: content);
+        // Centered when it fits; only scrolls when even the compact form is
+        // taller than the window, so nothing is ever cut off.
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight, minWidth: constraints.maxWidth),
+            child: Center(child: content),
+          ),
+        );
+      },
     );
   }
 }
