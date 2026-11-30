@@ -43,16 +43,21 @@ const double kDeskWidgetWidth = 248;
 /// a snap. The window's own edge does not count.
 const double kDeskSnapEdge = 10;
 
+/// How close (in logical px) the POINTER must be to another window's edge
+/// to offer docking onto that side. Kept tight so normal window dragging
+/// never triggers accidental snaps.
+const double kDeskDockEdge = 24;
+
 /// Corner zone along the edge for snapping into quadrant corners.
 const double kDeskSnapCorner = 24;
 
 /// The pointer must stay in an edge snap zone this long before the ghost
 /// preview shows and a release snaps. Quick flicks across an edge never snap.
-const Duration kDeskSnapDwell = Duration(milliseconds: 300);
+const Duration kDeskSnapDwell = Duration(milliseconds: 320);
 
-/// Snappy dwell for window-to-window auto-docking so dragging onto another
-/// window's edge feels immediate and fluid without flickering on fast passes.
-const Duration kDeskDockDwell = Duration(milliseconds: 120);
+/// Calm dwell for window-to-window auto-docking so intentional edge holds
+/// dock smoothly while normal dragging past another window does not.
+const Duration kDeskDockDwell = Duration(milliseconds: 320);
 
 /// Dragging a snapped or docked window further than this pulls it out and
 /// restores its floating size.
@@ -324,8 +329,8 @@ class DesktopWindows extends ChangeNotifier {
       final r = w.rect;
       if (!r.contains(pointer)) continue;
 
-      final zoneW = math.max(36.0, math.min(r.width * 0.28, 120.0));
-      final zoneH = math.max(36.0, math.min(r.height * 0.28, 100.0));
+      final zoneW = math.min(kDeskDockEdge, r.width * 0.15);
+      final zoneH = math.min(kDeskDockEdge, r.height * 0.15);
 
       final dLeft = pointer.dx - r.left;
       final dRight = r.right - pointer.dx;
