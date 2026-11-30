@@ -42,13 +42,19 @@ class SettingsCard extends StatelessWidget {
     }
     return AxCard(
       padding: EdgeInsets.zero,
-      borderColor: danger ? c.danger : null,
+      borderColor: danger ? c.danger.withValues(alpha: 0.65) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
-            Padding(
+            Container(
               padding: EdgeInsets.symmetric(horizontal: ax.space.lg, vertical: ax.space.md),
+              decoration: danger
+                  ? BoxDecoration(
+                      color: c.dangerWash.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(ax.radii.lg)),
+                    )
+                  : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -60,7 +66,7 @@ class SettingsCard extends StatelessWidget {
                     children: [
                       Semantics(
                         header: true,
-                        child: Text(title!, style: ax.typo.title.copyWith(color: c.text)),
+                        child: Text(title!, style: ax.typo.title.copyWith(color: danger ? c.danger : c.text)),
                       ),
                       if (actions.isNotEmpty)
                         Wrap(
@@ -102,7 +108,10 @@ class SettingsGroupLabel extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(ax.space.lg, ax.space.md, ax.space.lg, ax.space.xs),
       child: Semantics(
         header: true,
-        child: Text(text, style: ax.typo.label.copyWith(color: ax.colors.textMuted)),
+        child: Text(
+          text.toUpperCase(),
+          style: ax.typo.caption.copyWith(color: ax.colors.textSubtle, fontWeight: FontWeight.w700, letterSpacing: 0.7, fontSize: 11),
+        ),
       ),
     );
   }

@@ -65,24 +65,41 @@ class ArchangelOsSection extends StatelessWidget {
     return SettingsStack(
       children: [
         AxCard(
-          padding: EdgeInsets.symmetric(horizontal: ax.space.xl, vertical: ax.space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AxWordmark(size: 32),
-              SizedBox(height: ax.space.xs),
-              Text('Your private cloud, guarded 24/7.', style: ax.typo.caption.copyWith(color: c.textMuted)),
-              SizedBox(height: ax.space.md),
-              Wrap(
-                spacing: ax.space.sm,
-                runSpacing: ax.space.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  StatusBadge.neutral('Version ${AppVersion.current}', icon: Icons.tag_rounded),
-                  if (!paired) const StatusBadge.neutral('No server yet', icon: Icons.cloud_off_outlined),
-                ],
+          padding: EdgeInsets.zero,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: ax.space.xl, vertical: ax.space.lg),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(ax.radii.lg),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [c.accentWash.withValues(alpha: 0.55), Colors.transparent],
               ),
-            ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(child: AxWordmark(size: 32)),
+                    if (paired) connectionBadge,
+                  ],
+                ),
+                SizedBox(height: ax.space.xs),
+                Text('Your private cloud, guarded 24/7.', style: ax.typo.caption.copyWith(color: c.textMuted)),
+                SizedBox(height: ax.space.md),
+                Wrap(
+                  spacing: ax.space.sm,
+                  runSpacing: ax.space.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StatusBadge.neutral('Version ${AppVersion.current}', icon: Icons.tag_rounded),
+                    if (!paired) const StatusBadge.neutral('No server yet', icon: Icons.cloud_off_outlined),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         if (paired)

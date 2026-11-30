@@ -72,14 +72,115 @@ class _SettingsViewState extends State<SettingsView> {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= kSettingsWideMinWidth ? _wide(context) : _narrow(context),
+      builder: (context, constraints) =>
+          constraints.maxWidth >= kSettingsWideMinWidth ? _wide(context, boundedHeight: constraints.hasBoundedHeight) : _narrow(context),
     );
   }
 
-  Widget _wide(BuildContext context) {
+  Widget _buildNavGroups(BuildContext context, {required bool chevron}) {
+    final ax = context.ax;
+    void pick(SettingsSectionId s) {
+      setState(() {
+        _selected = s;
+        if (chevron) _opened = true;
+      });
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SidebarGroupHeader('General'),
+        AxCard(
+          padding: EdgeInsets.all(ax.space.xs + 2),
+          child: _NavRow(
+            key: const ValueKey('settings-nav-about'),
+            section: SettingsSectionId.about,
+            selected: !chevron && _current == SettingsSectionId.about,
+            chevron: chevron,
+            onTap: () => pick(SettingsSectionId.about),
+          ),
+        ),
+        SizedBox(height: ax.space.md),
+        const _SidebarGroupHeader('Server & Security'),
+        AxCard(
+          padding: EdgeInsets.all(ax.space.xs + 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final s in _serverSettings)
+                _NavRow(
+                  key: ValueKey('settings-nav-${s.name}'),
+                  section: s,
+                  selected: !chevron && s == _current,
+                  chevron: chevron,
+                  onTap: () => pick(s),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: ax.space.md),
+        const _SidebarGroupHeader('Preferences'),
+        AxCard(
+          padding: EdgeInsets.all(ax.space.xs + 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final s in _systemSettings)
+                _NavRow(
+                  key: ValueKey('settings-nav-${s.name}'),
+                  section: s,
+                  selected: !chevron && s == _current,
+                  chevron: chevron,
+                  onTap: () => pick(s),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _wide(BuildContext context, {required bool boundedHeight}) {
     final ax = context.ax;
     final width = MediaQuery.sizeOf(context).width;
     final pad = AxPage.paddingFor(width);
+    final nav = _buildNavGroups(context, chevron: false);
+    final content = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 160),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: KeyedSubtree(key: ValueKey(_current), child: _current.content),
+    );
+
+    if (boundedHeight) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: pad),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 232,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(vertical: pad),
+                    child: nav,
+                  ),
+                ),
+                SizedBox(width: ax.space.lg),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(vertical: pad),
+                    child: content,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(pad),
@@ -89,57 +190,9 @@ class _SettingsViewState extends State<SettingsView> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 220,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AxCard(
-                      padding: EdgeInsets.all(ax.space.xs),
-                      child: _NavRow(
-                        key: const ValueKey('settings-nav-about'),
-                        section: SettingsSectionId.about,
-                        selected: _current == SettingsSectionId.about,
-                        onTap: () => setState(() => _selected = SettingsSectionId.about),
-                      ),
-                    ),
-                    SizedBox(height: ax.space.sm),
-                    AxCard(
-                      padding: EdgeInsets.all(ax.space.sm),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final s in _serverSettings)
-                            _NavRow(
-                              key: ValueKey('settings-nav-${s.name}'),
-                              section: s,
-                              selected: s == _current,
-                              onTap: () => setState(() => _selected = s),
-                            ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: ax.space.sm),
-                    AxCard(
-                      padding: EdgeInsets.all(ax.space.sm),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final s in _systemSettings)
-                            _NavRow(
-                              key: ValueKey('settings-nav-${s.name}'),
-                              section: s,
-                              selected: s == _current,
-                              onTap: () => setState(() => _selected = s),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SizedBox(width: 232, child: nav),
               SizedBox(width: ax.space.lg),
-              Expanded(child: _current.content),
+              Expanded(child: content),
             ],
           ),
         ),
@@ -155,67 +208,7 @@ class _SettingsViewState extends State<SettingsView> {
       return SingleChildScrollView(
         padding: EdgeInsets.all(pad),
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AxCard(
-                  padding: EdgeInsets.all(ax.space.xs),
-                  child: _NavRow(
-                    key: const ValueKey('settings-nav-about'),
-                    section: SettingsSectionId.about,
-                    selected: false,
-                    chevron: true,
-                    onTap: () => setState(() {
-                      _selected = SettingsSectionId.about;
-                      _opened = true;
-                    }),
-                  ),
-                ),
-                SizedBox(height: ax.space.sm),
-                AxCard(
-                  padding: EdgeInsets.all(ax.space.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final s in _serverSettings)
-                        _NavRow(
-                          key: ValueKey('settings-nav-${s.name}'),
-                          section: s,
-                          selected: false,
-                          chevron: true,
-                          onTap: () => setState(() {
-                            _selected = s;
-                            _opened = true;
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: ax.space.sm),
-                AxCard(
-                  padding: EdgeInsets.all(ax.space.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final s in _systemSettings)
-                        _NavRow(
-                          key: ValueKey('settings-nav-${s.name}'),
-                          section: s,
-                          selected: false,
-                          chevron: true,
-                          onTap: () => setState(() {
-                            _selected = s;
-                            _opened = true;
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: _buildNavGroups(context, chevron: true)),
         ),
       );
     }
@@ -244,8 +237,25 @@ class _SettingsViewState extends State<SettingsView> {
   }
 }
 
+class _SidebarGroupHeader extends StatelessWidget {
+  const _SidebarGroupHeader(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    return Padding(
+      padding: EdgeInsets.only(left: ax.space.sm, bottom: ax.space.xs + 2),
+      child: Text(
+        label.toUpperCase(),
+        style: ax.typo.caption.copyWith(color: ax.colors.textSubtle, fontWeight: FontWeight.w700, letterSpacing: 0.8, fontSize: 10.5),
+      ),
+    );
+  }
+}
+
 /// One row of the section list: icon and label, with a chevron when narrow.
-class _NavRow extends StatelessWidget {
+class _NavRow extends StatefulWidget {
   const _NavRow({super.key, required this.section, required this.selected, required this.onTap, this.chevron = false});
 
   final SettingsSectionId section;
@@ -254,41 +264,62 @@ class _NavRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_NavRow> createState() => _NavRowState();
+}
+
+class _NavRowState extends State<_NavRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
+    final selected = widget.selected;
     final fg = selected ? c.accent : c.text;
-    final height = chevron ? (axMinTarget(context) + 8) : 42.0;
-    final radius = BorderRadius.circular(12);
+    final height = widget.chevron ? (axMinTarget(context) + 8) : 42.0;
+    final radius = BorderRadius.circular(10);
     return Semantics(
       button: true,
       selected: selected,
-      label: section.label,
+      label: widget.section.label,
       excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: selected ? c.accentWash : Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
+      onTap: widget.onTap,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: selected ? c.accentWash : (_hovered ? c.surfaceHigh.withValues(alpha: 0.6) : Colors.transparent),
           borderRadius: radius,
-          child: Container(
-            height: height,
-            padding: EdgeInsets.symmetric(horizontal: ax.space.md),
-            child: Row(
-              children: [
-                Icon(section.icon, size: 20, color: selected ? c.accent : c.textMuted),
-                SizedBox(width: ax.space.md),
-                Expanded(
-                  child: Text(
-                    section.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ax.typo.label.copyWith(color: fg),
-                  ),
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: radius,
+            child: SizedBox(
+              height: height,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: ax.space.sm + 4),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      width: 3,
+                      height: selected ? 18 : 0,
+                      margin: EdgeInsets.only(right: selected ? ax.space.sm : 0),
+                      decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(2)),
+                    ),
+                    Icon(widget.section.icon, size: 19, color: selected ? c.accent : c.textMuted),
+                    SizedBox(width: ax.space.sm + 4),
+                    Expanded(
+                      child: Text(
+                        widget.section.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ax.typo.label.copyWith(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                      ),
+                    ),
+                    if (widget.chevron) Icon(Icons.chevron_right, size: 20, color: c.textMuted),
+                  ],
                 ),
-                if (chevron) Icon(Icons.chevron_right, size: 20, color: c.textMuted),
-              ],
+              ),
             ),
           ),
         ),
