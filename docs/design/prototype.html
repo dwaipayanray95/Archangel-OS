@@ -429,6 +429,21 @@ button{font-family:inherit;color:inherit}
 .progress{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
 .progress>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:6px;transition:width .5s}
 .toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);z-index:1100;display:flex;align-items:center;gap:8px;max-width:calc(100% - 40px);padding:12px 16px;border-radius:14px;background:var(--text);color:var(--bg);font-size:13px;font-weight:500;box-shadow:var(--shadow);animation:up .25s ease}
+/* Lock screen: wallpaper, big clock, choose a server. */
+.lock{position:absolute;inset:0;z-index:1500;display:flex;flex-direction:column;align-items:center;gap:20px;padding:40px 16px 20px;overflow:auto;transition:opacity .35s ease,transform .35s ease}
+.lock.out{opacity:0;transform:scale(1.03)}
+.lock .lk-clock{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:auto;color:var(--text)}
+.lock .lk-time{font:300 88px/1 var(--f-ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.lock .lk-date{font:500 16px var(--f-ui);color:var(--muted)}
+.lock .lk-panel{width:100%;max-width:440px;padding:18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.lock .lk-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.lock .opt{align-items:center;padding:12px 14px}
+.lock .opt:disabled{cursor:default;opacity:.7}
+.lock .lk-err{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--bad);margin:0 6px 4px}
+.lock .lk-foot{margin-top:auto}
+.device.phone .lock{padding-top:56px}
+.device.phone .lock .lk-time{font-size:64px}
+.device.rm .lock{transition:none}
 @keyframes fade{from{opacity:0}}
 @keyframes up{from{opacity:0;transform:translate(var(--tx,0),16px)}}
 .toast{--tx:-50%}
@@ -580,7 +595,8 @@ const NAV = [
 const NAVI = Object.fromEntries(NAV.map(n => [n.id, n]));
 const SERVERS = [
   {name:'archangel-01', where:'Hetzner · Falkenstein', os:'Ubuntu 24.04'},
-  {name:'archangel-lab', where:'Oracle Cloud · Mumbai', os:'Ubuntu 22.04'}
+  {name:'archangel-lab', where:'Oracle Cloud · Mumbai', os:'Ubuntu 22.04'},
+  {name:'old-vps', where:'DigitalOcean · London', os:'Ubuntu 20.04', down:true}
 ];
 const CATALOG = [
   {id:'paperless',name:'Paperless',desc:'Scan and search your documents',port:8000,tile:''},
@@ -698,6 +714,7 @@ const S = {
   desk:{wins:[], z:20, launcher:false, q:''},
   prefs:{dockPos:'bottom', dockSize:'medium', autohide:false, pinned:['home','apps','files','terminal','activity','services','settings'], wall:'halo', widget:true},
   menu:null,
+  locked:false, lockOnStart:true, lock:{busy:null, err:null},
   modal:null
 };
 const freshWizard = (cancelable = false) => ({step:'start', i:0, flow:'setup', cancelable, addr:'', user:'ubuntu', key:false, code:''});
@@ -979,6 +996,7 @@ function secHTML(id){
     ${row('Layout', ph ? 'Desktop mode works on tablets, phones held sideways and Macs.' : 'Desktop mode (the default) gives you windows and a dock. Simple keeps one screen at a time.',`<div class="seg" role="group" aria-label="Layout"><button type="button" data-act="shell" data-v="desktop" aria-pressed="${S.shell==='desktop'}" ${ph?'disabled':''}>Desktop mode</button><button type="button" data-act="shell" data-v="simple" aria-pressed="${S.shell==='simple'}">Simple</button></div>`, true)}
     ${ph ? '' : row('Desktop','Wallpaper, dock position and size, what’s in the dock, the health widget.',`<button type="button" class="btn sm" data-act="customize">Customize</button>`)}
     ${row('Reduce motion','Softer transitions and a quicker start-up',sw(S.reduceMotion,'motion','Reduce motion'))}
+    ${row('Start with the lock screen','Choose a server each time Archangel opens. Turn off to go straight to your last server.',sw(S.lockOnStart,'lockstart','Start with the lock screen'))}
     ${row('Start-up animation','The long version plays the first time only.',`<div class="row"><button type="button" class="btn sm" data-act="replay" data-v="first">Replay first launch</button><button type="button" class="btn sm" data-act="replay" data-v="short">Replay later launch</button></div>`, true)}</section>`;
   }
   if (id === 'updates'){
@@ -1005,7 +1023,7 @@ function vSettings(ctx){
 }
 function vMore(){
   return `<div class="scr"><h1 class="h1">More</h1>
-    <section class="card list">${['activity','services','settings'].map(id => `<button type="button" class="li click" data-act="go" data-to="${id}"><span class="tile">${ic(NAVI[id].icon,18)}</span><span class="grow"><span class="t">${NAVI[id].label}</span><span class="s">${{activity:'Live charts and running programs',services:'Background helpers, schedules, web addresses',settings:'Servers, devices, Admin mode, updates'}[id]}</span></span>${ic('chevR',16)}</button>`).join('')}</section>
+    <section class="card list">${['activity','services','settings'].map(id => `<button type="button" class="li click" data-act="go" data-to="${id}"><span class="tile">${ic(NAVI[id].icon,18)}</span><span class="grow"><span class="t">${NAVI[id].label}</span><span class="s">${{activity:'Live charts and running programs',services:'Background helpers, schedules, web addresses',settings:'Servers, devices, Admin mode, updates'}[id]}</span></span>${ic('chevR',16)}</button>`).join('')}<button type="button" class="li click" data-act="lockscreen"><span class="tile">${ic('lock',18)}</span><span class="grow"><span class="t">Lock screen</span><span class="s">Go back to choosing a server</span></span>${ic('chevR',16)}</button></section>
     <section class="card" style="padding:16px;display:flex;gap:12px;align-items:flex-start">${ic('desktop',20)}<p class="p small">Turn your phone sideways or open Archangel on a tablet or Mac to use Desktop mode, with windows and a dock.</p></section></div>`;
 }
 function renderScreen(id, ctx){
@@ -1037,7 +1055,7 @@ function shellWide(){
       <div class="wmrow">${WM}</div>
       <button type="button" class="switcher" data-act="servers" aria-label="Switch server"><span class="tile" style="width:34px;height:34px">${ic('server',17)}</span><span class="grow"><b>${s.name}</b><span>${s.where}</span></span>${ic('chevD',16)}</button>
       ${NAV.map(n => `<button type="button" class="navi" data-act="go" data-to="${n.id}" ${S.screen===n.id?'aria-current="page"':''}>${ic(n.icon,19)}${n.label}</button>`).join('')}
-      <div class="foot">${connHTML(false)}<button type="button" class="btn sm ghost" data-act="shell" data-v="desktop">${ic('desktop',15)}Switch to Desktop mode</button></div>
+      <div class="foot">${connHTML(false)}<button type="button" class="btn sm ghost" data-act="shell" data-v="desktop">${ic('desktop',15)}Switch to Desktop mode</button><button type="button" class="btn sm ghost" data-act="lockscreen">${ic('lock',15)}Lock screen</button></div>
     </aside>
     <main class="main"><div class="main-body" data-scroll>${renderScreen(S.screen,{wide:true})}</div></main>
   </div>`;
@@ -1101,7 +1119,7 @@ function shellDesk(){
     <header class="dk-top"><div class="l">${WM}<button type="button" class="mini mono" data-act="servers">${SERVERS[S.server].name}${ic('chevD',12)}</button>
       <button type="button" class="mini" data-act="customize">${ic('settings',14)}Customize</button>
       <button type="button" class="mini" data-act="shell" data-v="simple">${ic('sidebar',14)}Simple layout</button></div>
-      <div class="r">${connHTML(true)}<span class="mono small" data-live="clock">${clock()}</span></div></header>
+      <div class="r">${connHTML(true)}<button type="button" class="ibtn" style="width:28px;height:28px" data-act="lockscreen" aria-label="Lock screen" title="Lock screen (⇧⌘L)">${ic('lock',15)}</button><span class="mono small" data-live="clock">${clock()}</span></div></header>
     ${widget}${wins}${launcher}<div class="dockzone ${P.dockPos}"></div>${dock}${vMenu()}</div>`;
 }
 function vMenu(){
@@ -1278,6 +1296,39 @@ function vBoot(){
     <div class="stage-c"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="beam"></span>${S.boot==='short'?'<span class="glow"></span>':''}
     <div class="wm-clip">${WM}</div></div><p class="tag">Your private cloud, guarded 24/7.</p></div>`;
 }
+function vLock(){
+  const L = S.lock, now = new Date();
+  const date = now.toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'});
+  const wall = (WALLS.find(w => w.id === S.prefs.wall) || WALLS[0]).css;
+  const rows = SERVERS.map((s, i) => {
+    const cur = i === S.server, busy = L.busy === i, err = L.err === i;
+    const right = busy ? `<span class="chip info">${ic('spinner',13,'spin')}Connecting…</span>`
+      : err ? `<span class="chip bad">${ic('warn',13)}Not reachable</span>`
+      : cur ? (S.conn === 'connected' ? `<span class="chip ok">${ic('shield',13)}Connected</span>` : `<span class="chip acc">${ic('clock',13)}Last used</span>`)
+      : ic('chevR',16);
+    return `<button type="button" class="opt" data-act="lockpick" data-i="${i}" ${L.busy != null ? 'disabled' : ''} aria-label="${cur ? 'Continue with' : 'Open'} ${esc(s.name)}"><span class="oi">${ic('server',18)}</span><span class="grow"><b class="mono" style="font-size:14px">${s.name}</b><span class="small muted">${s.where}</span></span>${right}</button>`
+      + (err ? `<div class="lk-err" role="alert">${ic('warn',14)}<span style="flex:1">Couldn’t reach <b class="mono">${s.name}</b>. Check that the server is switched on, then try again.</span><button type="button" class="btn sm ghost" data-act="lockanyway" data-i="${i}">Open anyway</button></div>` : '');
+  }).join('');
+  return `<div class="lock" style="background:${wall}" role="dialog" aria-modal="true" aria-label="Lock screen">
+    <div>${WM}</div>
+    <div class="lk-clock"><span class="lk-time" data-live="clock">${clock()}</span><span class="lk-date">${date}</span></div>
+    <section class="glass lk-panel"><h2 class="h2">Choose a server</h2><p class="p small">Pick the server you want to work on.</p>
+      <div class="lk-list">${rows}</div>
+      <button type="button" class="btn ghost" data-act="lockadd" ${L.busy != null ? 'disabled' : ''}>${ic('plus',16)}Add a server</button></section>
+    <p class="lk-foot small muted">Archangel OS ${S.upd.app}</p></div>`;
+}
+function lockNow(){
+  S.locked = true; S.lock = {busy:null, err:null}; S.menu = null; S.modal = null; S.desk.launcher = false; render();
+}
+function unlock(i){
+  const el = dev.querySelector('.lock'); if (el) el.classList.add('out');
+  setTimeout(() => {
+    const changed = i !== S.server;
+    S.server = i; S.locked = false; S.lock = {busy:null, err:null}; render();
+    if (changed || S.conn !== 'connected') startConn();
+    if (changed) toast('Switched to ' + SERVERS[i].name + '.','server');
+  }, reduced() ? 0 : 350);
+}
 const reduced = () => S.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 function startBoot(kind){
   // Tablets and computers always get the long animation; phones get it the
@@ -1292,7 +1343,7 @@ function startBoot(kind){
   // motion (7 s long / 2 s short) + the wordmark holds 3 s + 0.45 s fade
   const dur = reduced() ? 1100 : (kind === 'first' ? 7000 : 2000) + 3000 + 450;
   T.b1 = setTimeout(() => { const b = document.getElementById('boot'); if (b) b.classList.add('out'); }, dur - 450);
-  T.b2 = setTimeout(() => { S.phase = S.firstRun ? 'wizard' : 'app'; render(); if (!S.firstRun) startConn(); }, dur + 80);
+  T.b2 = setTimeout(() => { S.phase = S.firstRun ? 'wizard' : 'app'; if (!S.firstRun && S.lockOnStart){ S.locked = true; S.lock = {busy:null, err:null}; } render(); if (!S.firstRun && !S.locked) startConn(); }, dur + 80);
 }
 
 /* ───────────── connection ───────────── */
@@ -1323,7 +1374,7 @@ function render(){
   let base = '';
   if (S.phase === 'wizard' || (S.phase === 'boot' && S.firstRun)) base = vWizard();
   else base = S.device === 'phone' ? shellPhone() : S.shell === 'desktop' ? shellDesk() : shellWide();
-  dev.innerHTML = base + vModal() + (S.phase === 'boot' ? vBoot() : '');
+  dev.innerHTML = base + (S.phase === 'app' && S.locked ? vLock() : '') + vModal() + (S.phase === 'boot' ? vBoot() : '');
   if (render.keep){ [...dev.querySelectorAll('[data-scroll], .win-body')].forEach((e, i) => { if (keepScroll[i] != null) e.scrollTop = keepScroll[i]; }); }
   render.keep = true;
   dev.querySelectorAll('[data-term-out]').forEach(el => { el.scrollTop = el.scrollHeight; });
@@ -1577,6 +1628,17 @@ const ACT = {
   admin: () => { S.admin = !S.admin; render(); toast(S.admin ? 'Admin mode is on.' : 'Admin mode is off. Administrator commands are blocked.', 'key'); },
   lock: () => { S.lockApp = !S.lockApp; render(); },
   motion: () => { S.reduceMotion = !S.reduceMotion; render(); },
+  lockstart: () => { S.lockOnStart = !S.lockOnStart; render(); },
+  lockscreen: () => lockNow(),
+  lockpick: d => {
+    const i = +d.i; if (S.lock.busy != null) return;
+    S.lock.err = null;
+    if (i === S.server && S.conn === 'connected'){ unlock(i); return; }
+    S.lock.busy = i; render();
+    later('lk', 1300, () => { S.lock.busy = null; if (SERVERS[i].down){ S.lock.err = i; render(); return; } unlock(i); });
+  },
+  lockanyway: d => unlock(+d.i),
+  lockadd: () => { S.wizard = freshWizard(true); S.phase = 'wizard'; render(); },
   rotate: () => toast('New tunnel keys made for all 3 devices.','key'),
   replay: d => startBoot(d.v, d.v === 'short' ? 'later' : undefined),
   update: () => { S.upd.busy = true; render(); later('upd', 2000, () => { S.upd.busy = false; S.upd.server = S.upd.avail; render(); toast('Server program updated to ' + S.upd.avail + '.'); }); },
@@ -1593,7 +1655,7 @@ const ACT = {
       SERVERS.push({name:'archangel-0' + (SERVERS.length + 1), where:S.wizard.addr || '203.0.113.24', os:'Ubuntu 24.04'});
       S.server = SERVERS.length - 1;
     }
-    S.phase = 'app'; S.firstRun = false; S.screen = 'home'; render.keep = false; render(); startConn();
+    S.phase = 'app'; S.firstRun = false; S.locked = false; S.screen = 'home'; render.keep = false; render(); startConn();
   },
   wzcancel: () => { clearInterval(T.wz); S.phase = 'app'; render(); },
   launcher: () => { S.menu = null; S.desk.launcher = !S.desk.launcher; S.desk.q = ''; render(); if (S.desk.launcher) { const i = document.getElementById('lq'); if (i) i.focus(); } },
@@ -1705,9 +1767,14 @@ dev.addEventListener('contextmenu', e => {
       {act:'widget', icon:'activity', label:S.prefs.widget ? 'Hide health widget' : 'Show health widget'},
       '-',
       {act:'arrange', icon:'apps', label:'Tidy up windows'},
-      {act:'launcher', icon:'grid', label:'All apps'}]};
+      {act:'launcher', icon:'grid', label:'All apps'},
+      '-',
+      {act:'lockscreen', icon:'lock', label:'Lock screen'}]};
     render();
   }
+});
+addEventListener('keydown', e => {
+  if (e.shiftKey && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l' && S.phase === 'app' && !S.locked){ e.preventDefault(); lockNow(); }
 });
 addEventListener('resize', fit);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());

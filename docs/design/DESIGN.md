@@ -81,3 +81,4 @@ least 3 s, then fades.
 | Activity | signed off | built |
 | Services | signed off | built |
 | Setup wizard | partly | partly |
+| Lock screen ("Choose a server") | drafted, waiting for sign-off | not started |

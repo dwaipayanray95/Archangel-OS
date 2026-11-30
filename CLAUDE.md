@@ -1,8 +1,13 @@
 # Archangel OS: notes for Claude
 
 Archangel OS turns a rented VPS into a private cloud for beginners. The Flutter
-app is in `app/frontend`. The redesign ("Halo") happens on the branch
-`redesign/halo-ui`.
+app is in `app/frontend`. All work happens on `main`.
+
+We are turning the app into a light OS: the shell first, then our own apps,
+then an app store, and much later booting it on a real machine. The plan and
+the status of every item are in `docs/os/ROADMAP.md`. How apps and app
+permissions will work is in `docs/os/APP-PLATFORM.md`. Read the roadmap before
+you start any OS work.
 
 Read `docs/design/DESIGN.md` before you change any UI. Specs for individual
 screens are in `docs/design/specs/`. `docs/design/prototype.html` is the
@@ -16,7 +21,8 @@ behave.
 2. Build only what the spec says. Do not redesign, rename or "improve" things
    on your own. If something in the spec is unclear or can't be done, stop and
    ask.
-3. Do one screen per session. Commit when the tests pass.
+3. Do one screen or roadmap item per session. Commit when the tests pass,
+   and update its row in `docs/os/ROADMAP.md` in the same commit.
 4. Keep the engine: services in `lib/services/` (SSH, WireGuard, archangeld
    client, crypto, server registry) are not part of the redesign. Do not change
    their behaviour unless the spec says to.
@@ -47,6 +53,8 @@ Flutter is at `/opt/homebrew/bin/flutter`. v1 targets are macOS and Android.
   `desktop_customize.dart`).
 - `lib/screens/` and `lib/ui/screens/<screen>/`: the screens. New screen code
   goes under `lib/ui/screens/<screen>/`.
+- `lib/ui/apps/<app>/`: Archangel's own apps (Phase 2 in the roadmap; doesn't
+  exist yet).
 - `lib/data/app_state.dart`: section, layout, theme, accent.
 
 ## Tests: things that bite
@@ -67,7 +75,7 @@ Flutter is at `/opt/homebrew/bin/flutter`. v1 targets are macOS and Android.
 
 ## Commits
 
-Branch `redesign/halo-ui`. Use a short, plain-English subject that says what
+Branch `main`. Use a short, plain-English subject that says what
 changed for the user. Do not push without Ray's OK.
 
 ## Version: bump it with every piece of work
