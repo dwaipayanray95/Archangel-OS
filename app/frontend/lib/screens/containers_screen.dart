@@ -42,6 +42,7 @@ class _ContainersScreenState extends State<ContainersScreen> {
     final running = overview?.runningCount ?? containers.where((c) => c.running).length;
     final stopped = overview?.stoppedCount ?? (containers.length - running);
     final dockerUp = overview?.dockerAvailable ?? true;
+    final connected = overview != null && dockerUp && overview.engineVersion != 'disconnected';
 
     final Widget body;
     if (overview == null) {
@@ -81,20 +82,21 @@ class _ContainersScreenState extends State<ContainersScreen> {
               padding: EdgeInsets.only(bottom: context.ax.space.lg),
               child: _Banner(message: 'Could not refresh: ${svc.error}'),
             ),
-          _AppList(apps: containers, host: host, service: svc, onOpen: _openDetail),
+          _AppList(apps: containers, overview: overview, host: host, service: svc, onOpen: _openDetail),
         ],
       );
     }
 
-    final showCounts = overview != null && dockerUp && overview.engineVersion != 'disconnected';
-    final scrollBody = overview != null && dockerUp && containers.isNotEmpty && overview.engineVersion != 'disconnected';
+    final scrollBody = connected && containers.isNotEmpty;
     return AxPage(
       title: 'Apps',
-      subtitle: showCounts ? appCountsSummary(running, stopped) : null,
+      subtitle: connected ? appCountsSummary(running, stopped) : null,
       scrollable: scrollBody,
       actions: [
-        if (dockerUp && overview != null && overview.engineVersion != 'disconnected')
+        if (connected) ...[
+          AxIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh apps', onPressed: () => svc.fetchContainers()),
           AxButton(label: 'Run an app', icon: Icons.add_rounded, onPressed: () => RunAppPage.open(context, svc)),
+        ],
       ],
       child: body,
     );
@@ -133,12 +135,21 @@ class _Banner extends StatelessWidget {
 /// Which apps the list shows.
 enum _Filter { all, running, stopped }
 
-/// The apps as one glass list: a single line per app on wide screens, a
-/// stacked card-like row on phones. Status is always icon + words.
+/// Wide-screen layout mode.
+enum _AppsViewMode { grid, list }
+
+String _formatTotalMemory(int totalMb) {
+  if (totalMb <= 0) return '0 MB';
+  if (totalMb >= 1024) return '${(totalMb / 1024).toStringAsFixed(1)} GB';
+  return '$totalMb MB';
+}
+
+/// Summary KPI strip + filterable grid/list of Server Apps.
 class _AppList extends StatefulWidget {
-  const _AppList({required this.apps, required this.host, required this.service, required this.onOpen});
+  const _AppList({required this.apps, required this.overview, required this.host, required this.service, required this.onOpen});
 
   final List<DockerContainerItem> apps;
+  final DockerOverviewModel overview;
   final String? host;
   final ContainersService service;
   final void Function(DockerContainerItem) onOpen;
@@ -149,6 +160,16 @@ class _AppList extends StatefulWidget {
 
 class _AppListState extends State<_AppList> {
   _Filter _filter = _Filter.all;
+  _AppsViewMode _viewMode = _AppsViewMode.grid;
+  final _searchCtrl = TextEditingController();
+  bool _searchOpen = false;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,81 +177,142 @@ class _AppListState extends State<_AppList> {
     final c = ax.colors;
     final running = widget.apps.where((a) => a.running).length;
     final stopped = widget.apps.length - running;
-    final shown = widget.apps
-        .where(
-          (a) => switch (_filter) {
-            _Filter.all => true,
-            _Filter.running => a.running,
-            _Filter.stopped => !a.running,
-          },
-        )
-        .toList();
+    final totalCpu = widget.apps.where((a) => a.running).fold<double>(0, (s, a) => s + a.cpu);
+    final totalMemMb = widget.apps.where((a) => a.running).fold<int>(0, (s, a) => s + a.memMb);
+
+    final q = _query.trim().toLowerCase();
+    final shown = widget.apps.where((a) {
+      final matchesStatus = switch (_filter) {
+        _Filter.all => true,
+        _Filter.running => a.running,
+        _Filter.stopped => !a.running,
+      };
+      if (!matchesStatus) return false;
+      if (q.isEmpty) return true;
+      return a.name.toLowerCase().contains(q) ||
+          a.image.toLowerCase().contains(q) ||
+          a.ports.toLowerCase().contains(q) ||
+          a.stack.toLowerCase().contains(q);
+    }).toList();
+
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 760;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: ax.space.sm,
-              runSpacing: ax.space.sm,
-              children: [
-                _FilterChip(
-                  label: 'All · ${widget.apps.length}',
-                  selected: _filter == _Filter.all,
-                  onTap: () => setState(() => _filter = _Filter.all),
-                ),
-                _FilterChip(
-                  label: 'Running · $running',
-                  selected: _filter == _Filter.running,
-                  onTap: () => setState(() => _filter = _Filter.running),
-                ),
-                _FilterChip(
-                  label: 'Stopped · $stopped',
-                  selected: _filter == _Filter.stopped,
-                  onTap: () => setState(() => _filter = _Filter.stopped),
-                ),
-              ],
+            _OverviewStrip(
+              running: running,
+              total: widget.apps.length,
+              totalCpu: totalCpu,
+              totalMemory: _formatTotalMemory(totalMemMb),
+              engineVersion: widget.overview.engineVersion,
+              imagesSize: widget.overview.totalImagesSize,
+              wide: wide,
             ),
             SizedBox(height: ax.space.md),
-            AxCard(
-              padding: EdgeInsets.zero,
-              child: shown.isEmpty
-                  ? Padding(
-                      padding: EdgeInsets.all(ax.space.lg),
-                      child: Row(
-                        children: [
-                          Icon(Icons.info_outline, color: c.textMuted),
-                          SizedBox(width: ax.space.md),
-                          Expanded(
-                            child: Text('No apps here.', style: ax.typo.body.copyWith(color: c.textMuted)),
-                          ),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        for (final (i, a) in shown.indexed) ...[
-                          if (i > 0) Divider(height: 1, color: c.border),
-                          wide
-                              ? _WideRow(
-                                  app: a,
-                                  index: widget.apps.indexOf(a),
-                                  host: widget.host,
-                                  service: widget.service,
-                                  onOpen: () => widget.onOpen(a),
-                                )
-                              : _NarrowRow(
-                                  app: a,
-                                  index: widget.apps.indexOf(a),
-                                  host: widget.host,
-                                  service: widget.service,
-                                  onOpen: () => widget.onOpen(a),
-                                ),
-                        ],
-                      ],
-                    ),
+            _AppToolbar(
+              wide: wide,
+              total: widget.apps.length,
+              running: running,
+              stopped: stopped,
+              filter: _filter,
+              viewMode: _viewMode,
+              searchOpen: _searchOpen,
+              searchController: _searchCtrl,
+              query: _query,
+              onFilterChanged: (f) => setState(() => _filter = f),
+              onViewModeChanged: (m) => setState(() => _viewMode = m),
+              onToggleSearch: () => setState(() {
+                _searchOpen = !_searchOpen;
+                if (!_searchOpen) {
+                  _searchCtrl.clear();
+                  _query = '';
+                }
+              }),
+              onSearchChanged: (v) => setState(() => _query = v),
+              onClearSearch: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _query = '';
+                  _searchOpen = false;
+                });
+              },
             ),
+            SizedBox(height: ax.space.md),
+            if (shown.isEmpty)
+              AxCard(
+                child: Row(
+                  children: [
+                    Icon(Icons.search_off_rounded, color: c.textMuted),
+                    SizedBox(width: ax.space.md),
+                    Expanded(
+                      child: Text(
+                        q.isNotEmpty ? 'No apps match "$_query".' : 'No apps here.',
+                        style: ax.typo.body.copyWith(color: c.textMuted),
+                      ),
+                    ),
+                    if (q.isNotEmpty || _filter != _Filter.all)
+                      AxButton.ghost(
+                        label: 'Reset',
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {
+                            _query = '';
+                            _filter = _Filter.all;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              )
+            else if (!wide)
+              AxCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final (i, a) in shown.indexed) ...[
+                      if (i > 0) Divider(height: 1, color: c.border),
+                      _NarrowRow(
+                        app: a,
+                        index: widget.apps.indexOf(a),
+                        host: widget.host,
+                        service: widget.service,
+                        onOpen: () => widget.onOpen(a),
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            else if (_viewMode == _AppsViewMode.grid)
+              _AppGrid(
+                apps: shown,
+                allApps: widget.apps,
+                maxWidth: box.maxWidth,
+                host: widget.host,
+                service: widget.service,
+                onOpen: widget.onOpen,
+              )
+            else
+              AxCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    const _WideTableHeader(),
+                    Divider(height: 1, color: c.border),
+                    for (final (i, a) in shown.indexed) ...[
+                      if (i > 0) Divider(height: 1, color: c.border),
+                      _WideRow(
+                        app: a,
+                        index: widget.apps.indexOf(a),
+                        host: widget.host,
+                        service: widget.service,
+                        onOpen: () => widget.onOpen(a),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             SizedBox(height: ax.space.md),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,6 +330,508 @@ class _AppListState extends State<_AppList> {
           ],
         );
       },
+    );
+  }
+}
+
+class _OverviewStrip extends StatelessWidget {
+  const _OverviewStrip({
+    required this.running,
+    required this.total,
+    required this.totalCpu,
+    required this.totalMemory,
+    required this.engineVersion,
+    required this.imagesSize,
+    required this.wide,
+  });
+
+  final int running;
+  final int total;
+  final double totalCpu;
+  final String totalMemory;
+  final String engineVersion;
+  final String imagesSize;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final tiles = [
+      _KpiTile(
+        icon: Icons.play_circle_outline_rounded,
+        iconColor: running > 0 ? c.success : c.textMuted,
+        label: 'Active',
+        value: '$running / $total',
+      ),
+      _KpiTile(icon: Icons.speed_rounded, iconColor: c.info, label: 'CPU Load', value: '${totalCpu.toStringAsFixed(1)}%'),
+      _KpiTile(icon: Icons.memory_rounded, iconColor: c.accent, label: 'Memory', value: totalMemory),
+      _KpiTile(
+        icon: Icons.layers_outlined,
+        iconColor: c.textMuted,
+        label: 'Engine · Images',
+        value: '${engineVersion == 'offline' ? 'Docker' : 'v$engineVersion'} · $imagesSize',
+      ),
+    ];
+
+    if (wide) {
+      return Row(
+        children: [
+          for (final (i, t) in tiles.indexed) ...[if (i > 0) SizedBox(width: ax.space.sm), Expanded(child: t)],
+        ],
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, t) in tiles.indexed) ...[if (i > 0) SizedBox(width: ax.space.sm), SizedBox(width: 148, child: t)],
+        ],
+      ),
+    );
+  }
+}
+
+class _KpiTile extends StatelessWidget {
+  const _KpiTile({required this.icon, required this.iconColor, required this.label, required this.value});
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: ax.space.sm + 2),
+      decoration: BoxDecoration(
+        color: c.glass,
+        borderRadius: BorderRadius.circular(ax.radii.md),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: iconColor.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(ax.radii.sm)),
+            child: Icon(icon, size: 17, color: iconColor),
+          ),
+          SizedBox(width: ax.space.sm + 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: ax.typo.caption.copyWith(color: c.textMuted, fontSize: 11.5),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  value,
+                  style: ax.typo.label.copyWith(color: c.text, fontSize: 13.5),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppToolbar extends StatelessWidget {
+  const _AppToolbar({
+    required this.wide,
+    required this.total,
+    required this.running,
+    required this.stopped,
+    required this.filter,
+    required this.viewMode,
+    required this.searchOpen,
+    required this.searchController,
+    required this.query,
+    required this.onFilterChanged,
+    required this.onViewModeChanged,
+    required this.onToggleSearch,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+  });
+
+  final bool wide;
+  final int total;
+  final int running;
+  final int stopped;
+  final _Filter filter;
+  final _AppsViewMode viewMode;
+  final bool searchOpen;
+  final TextEditingController searchController;
+  final String query;
+  final ValueChanged<_Filter> onFilterChanged;
+  final ValueChanged<_AppsViewMode> onViewModeChanged;
+  final VoidCallback onToggleSearch;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+
+    final chips = Wrap(
+      spacing: ax.space.sm,
+      runSpacing: ax.space.sm,
+      children: [
+        _FilterChip(label: 'All · $total', selected: filter == _Filter.all, onTap: () => onFilterChanged(_Filter.all)),
+        _FilterChip(label: 'Running · $running', selected: filter == _Filter.running, onTap: () => onFilterChanged(_Filter.running)),
+        _FilterChip(label: 'Stopped · $stopped', selected: filter == _Filter.stopped, onTap: () => onFilterChanged(_Filter.stopped)),
+      ],
+    );
+
+    final searchBox = SizedBox(
+      height: 38,
+      child: TextField(
+        key: const ValueKey('apps-search'),
+        controller: searchController,
+        onChanged: onSearchChanged,
+        style: ax.typo.body.copyWith(color: c.text, fontSize: 13.5),
+        decoration: InputDecoration(
+          hintText: 'Filter by name, image, or port...',
+          hintStyle: ax.typo.caption.copyWith(color: c.textSubtle, fontSize: 13),
+          prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+          suffixIcon: query.isEmpty
+              ? null
+              : IconButton(
+                  icon: Icon(Icons.close_rounded, size: 16, color: c.textMuted),
+                  tooltip: 'Clear filter',
+                  onPressed: onClearSearch,
+                ),
+          filled: true,
+          fillColor: c.glass,
+          contentPadding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: 0),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(ax.radii.pill),
+            borderSide: BorderSide(color: c.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(ax.radii.pill),
+            borderSide: BorderSide(color: c.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(ax.radii.pill),
+            borderSide: BorderSide(color: c.accent),
+          ),
+        ),
+      ),
+    );
+
+    final viewToggle = Container(
+      decoration: BoxDecoration(
+        color: c.glass,
+        borderRadius: BorderRadius.circular(ax.radii.md),
+        border: Border.all(color: c.border),
+      ),
+      padding: const EdgeInsets.all(2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ViewToggleBtn(
+            key: const ValueKey('apps-view-grid'),
+            icon: Icons.grid_view_rounded,
+            tooltip: 'Card view',
+            selected: viewMode == _AppsViewMode.grid,
+            onTap: () => onViewModeChanged(_AppsViewMode.grid),
+          ),
+          _ViewToggleBtn(
+            key: const ValueKey('apps-view-list'),
+            icon: Icons.view_list_rounded,
+            tooltip: 'List view',
+            selected: viewMode == _AppsViewMode.list,
+            onTap: () => onViewModeChanged(_AppsViewMode.list),
+          ),
+        ],
+      ),
+    );
+
+    final searchToggle = AxIconButton(
+      key: const ValueKey('apps-search-toggle'),
+      icon: searchOpen ? Icons.search_off_rounded : Icons.search_rounded,
+      tooltip: searchOpen ? 'Close filter' : 'Filter apps',
+      onPressed: onToggleSearch,
+    );
+
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: chips),
+              searchToggle,
+            ],
+          ),
+          if (searchOpen) ...[SizedBox(height: ax.space.sm), searchBox],
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: chips),
+        if (searchOpen) ...[SizedBox(width: ax.space.md), SizedBox(width: 240, child: searchBox)] else searchToggle,
+        SizedBox(width: ax.space.sm),
+        viewToggle,
+      ],
+    );
+  }
+}
+
+class _ViewToggleBtn extends StatelessWidget {
+  const _ViewToggleBtn({super.key, required this.icon, required this.tooltip, required this.selected, required this.onTap});
+  final IconData icon;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(ax.radii.sm),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(color: selected ? c.accentWash : Colors.transparent, borderRadius: BorderRadius.circular(ax.radii.sm)),
+          child: Icon(icon, size: 17, color: selected ? c.accent : c.textMuted),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppGrid extends StatelessWidget {
+  const _AppGrid({
+    required this.apps,
+    required this.allApps,
+    required this.maxWidth,
+    required this.host,
+    required this.service,
+    required this.onOpen,
+  });
+
+  final List<DockerContainerItem> apps;
+  final List<DockerContainerItem> allApps;
+  final double maxWidth;
+  final String? host;
+  final ContainersService service;
+  final void Function(DockerContainerItem) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final cols = maxWidth >= 1120 ? 3 : 2;
+    final gap = ax.space.md;
+    final cardWidth = (maxWidth - gap * (cols - 1)) / cols;
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      children: [
+        for (final app in apps)
+          SizedBox(
+            width: cardWidth,
+            child: _AppGridCard(app: app, index: allApps.indexOf(app), host: host, service: service, onOpen: () => onOpen(app)),
+          ),
+      ],
+    );
+  }
+}
+
+class _AppGridCard extends StatefulWidget {
+  const _AppGridCard({required this.app, required this.index, required this.host, required this.service, required this.onOpen});
+
+  final DockerContainerItem app;
+  final int index;
+  final String? host;
+  final ContainersService service;
+  final VoidCallback onOpen;
+
+  @override
+  State<_AppGridCard> createState() => _AppGridCardState();
+}
+
+class _AppGridCardState extends State<_AppGridCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final app = widget.app;
+    final open = appUriFor(app, widget.host);
+    final hasStack = app.stack.isNotEmpty && app.stack != 'standalone';
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        decoration: BoxDecoration(
+          color: _hovered ? c.surfaceHigh : c.glass,
+          borderRadius: BorderRadius.circular(ax.radii.lg),
+          border: Border.all(color: _hovered ? c.outline : c.border),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(ax.radii.lg),
+          child: InkWell(
+            onTap: widget.onOpen,
+            borderRadius: BorderRadius.circular(ax.radii.lg),
+            child: Padding(
+              padding: EdgeInsets.all(ax.space.md + 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppTile(label: app.name, index: widget.index, size: 42),
+                      SizedBox(width: ax.space.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              app.name,
+                              style: ax.typo.label.copyWith(color: c.text, fontSize: 15),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              app.image,
+                              style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 11.5),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: ax.space.sm),
+                      appStatusBadge(app),
+                    ],
+                  ),
+                  SizedBox(height: ax.space.md),
+                  Wrap(
+                    spacing: ax.space.xs + 2,
+                    runSpacing: ax.space.xs + 2,
+                    children: [
+                      _MetricPill(icon: Icons.lan_outlined, text: _portText(app)),
+                      _MetricPill(icon: Icons.speed_rounded, text: 'CPU ${appCpuText(app)}'),
+                      _MetricPill(icon: Icons.memory_rounded, text: appMemoryText(app)),
+                      if (app.running && app.uptime.isNotEmpty && app.uptime != '—')
+                        _MetricPill(icon: Icons.schedule_rounded, text: app.uptime),
+                      if (hasStack) _MetricPill(icon: Icons.workspaces_outlined, text: app.stack),
+                    ],
+                  ),
+                  SizedBox(height: ax.space.md),
+                  Divider(height: 1, color: c.border),
+                  SizedBox(height: ax.space.sm),
+                  Row(
+                    children: [
+                      if (open != null) ...[
+                        AxButton(label: 'Open', icon: Icons.open_in_new_rounded, onPressed: () => openAppInBrowser(context, open)),
+                        SizedBox(width: ax.space.xs),
+                      ],
+                      AxIconButton(
+                        icon: app.running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                        tooltip: app.running ? 'Stop ${app.name}' : 'Start ${app.name}',
+                        onPressed: () => runAppAction(context, widget.service, app, app.running ? 'stop' : 'start'),
+                      ),
+                      AxIconButton(
+                        icon: Icons.restart_alt_rounded,
+                        tooltip: 'Restart ${app.name}',
+                        onPressed: () => runAppAction(context, widget.service, app, 'restart'),
+                      ),
+                      AxIconButton(icon: Icons.notes_rounded, tooltip: 'Logs for ${app.name}', onPressed: widget.onOpen),
+                      const Spacer(),
+                      AxIconButton(
+                        icon: Icons.delete_outline_rounded,
+                        tooltip: 'Remove ${app.name}',
+                        color: c.danger,
+                        onPressed: () => removeApp(context, widget.service, app),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricPill extends StatelessWidget {
+  const _MetricPill({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: ax.space.sm, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(ax.radii.sm),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: c.textMuted),
+          const SizedBox(width: 5),
+          Text(text, style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _WideTableHeader extends StatelessWidget {
+  const _WideTableHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final style = ax.typo.caption.copyWith(color: ax.colors.textSubtle, fontWeight: FontWeight.w700, letterSpacing: 0.6, fontSize: 11);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: ax.space.lg, vertical: ax.space.sm + 2),
+      child: Row(
+        children: [
+          const SizedBox(width: 38),
+          SizedBox(width: ax.space.md),
+          Expanded(flex: 4, child: Text('APP', style: style)),
+          SizedBox(width: 130, child: Text('STATUS', style: style)),
+          SizedBox(width: 110, child: Text('PORTS', style: style)),
+          SizedBox(width: 70, child: Text('CPU', style: style)),
+          SizedBox(width: 90, child: Text('MEMORY', style: style)),
+          SizedBox(width: 80, child: Text('UPTIME', style: style)),
+          const SizedBox(
+            width: 210,
+            child: Align(alignment: Alignment.centerRight, child: Text('ACTIONS')),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -316,75 +900,82 @@ class _NarrowRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: 'App ${app.name}',
-      child: Padding(
-        padding: EdgeInsets.all(ax.space.md + 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                AppTile(label: app.name, index: index, size: 40),
-                SizedBox(width: ax.space.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        app.name,
-                        style: ax.typo.label.copyWith(color: c.text),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        app.image,
-                        style: ax.typo.caption.copyWith(color: c.textMuted),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: ax.space.sm),
-                appStatusBadge(app),
-              ],
-            ),
-            SizedBox(height: ax.space.sm),
-            Padding(
-              padding: const EdgeInsets.only(left: 52),
-              child: Wrap(
-                spacing: ax.space.lg,
-                runSpacing: ax.space.xs,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: EdgeInsets.all(ax.space.md + 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Text(_portText(app), style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12)),
-                  Text('CPU ${appCpuText(app)}', style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12)),
-                  Text('Memory ${appMemoryText(app)}', style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12)),
+                  AppTile(label: app.name, index: index, size: 40),
+                  SizedBox(width: ax.space.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          app.name,
+                          style: ax.typo.label.copyWith(color: c.text),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          app.image,
+                          style: ax.typo.caption.copyWith(color: c.textMuted),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: ax.space.sm),
+                  appStatusBadge(app),
                 ],
               ),
-            ),
-            SizedBox(height: ax.space.md),
-            Wrap(
-              spacing: ax.space.xs,
-              runSpacing: ax.space.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (open != null)
-                  AxButton(label: 'Open', icon: Icons.open_in_new_rounded, onPressed: () => openAppInBrowser(context, open)),
-                if (app.running)
-                  AxButton.secondary(label: 'Stop', icon: Icons.stop_rounded, onPressed: () => runAppAction(context, service, app, 'stop'))
-                else
-                  AxButton.secondary(
-                    label: 'Start',
-                    icon: Icons.play_arrow_rounded,
-                    onPressed: () => runAppAction(context, service, app, 'start'),
-                  ),
-                AxIconButton(
-                  icon: Icons.restart_alt_rounded,
-                  tooltip: 'Restart ${app.name}',
-                  onPressed: () => runAppAction(context, service, app, 'restart'),
+              SizedBox(height: ax.space.sm),
+              Padding(
+                padding: const EdgeInsets.only(left: 52),
+                child: Wrap(
+                  spacing: ax.space.sm,
+                  runSpacing: ax.space.xs,
+                  children: [
+                    _MetricPill(icon: Icons.lan_outlined, text: _portText(app)),
+                    _MetricPill(icon: Icons.speed_rounded, text: 'CPU ${appCpuText(app)}'),
+                    _MetricPill(icon: Icons.memory_rounded, text: appMemoryText(app)),
+                  ],
                 ),
-                AxIconButton(icon: Icons.notes_rounded, tooltip: 'Logs for ${app.name}', onPressed: onOpen),
-                AxButton.ghost(label: 'Remove', icon: Icons.delete_outline_rounded, onPressed: () => removeApp(context, service, app)),
-              ],
-            ),
-          ],
+              ),
+              SizedBox(height: ax.space.md),
+              Wrap(
+                spacing: ax.space.xs,
+                runSpacing: ax.space.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (open != null)
+                    AxButton(label: 'Open', icon: Icons.open_in_new_rounded, onPressed: () => openAppInBrowser(context, open)),
+                  if (app.running)
+                    AxButton.secondary(
+                      label: 'Stop',
+                      icon: Icons.stop_rounded,
+                      onPressed: () => runAppAction(context, service, app, 'stop'),
+                    )
+                  else
+                    AxButton.secondary(
+                      label: 'Start',
+                      icon: Icons.play_arrow_rounded,
+                      onPressed: () => runAppAction(context, service, app, 'start'),
+                    ),
+                  AxIconButton(
+                    icon: Icons.restart_alt_rounded,
+                    tooltip: 'Restart ${app.name}',
+                    onPressed: () => runAppAction(context, service, app, 'restart'),
+                  ),
+                  AxIconButton(icon: Icons.notes_rounded, tooltip: 'Logs for ${app.name}', onPressed: onOpen),
+                  AxButton.ghost(label: 'Remove', icon: Icons.delete_outline_rounded, onPressed: () => removeApp(context, service, app)),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -445,28 +1036,35 @@ class _WideRow extends StatelessWidget {
               width: 90,
               child: Text(appMemoryText(app), style: mono, overflow: TextOverflow.ellipsis),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (open != null) AxButton.ghost(label: 'Open', onPressed: () => openAppInBrowser(context, open)),
-                AxIconButton(
-                  icon: app.running ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                  tooltip: app.running ? 'Stop ${app.name}' : 'Start ${app.name}',
-                  onPressed: () => runAppAction(context, service, app, app.running ? 'stop' : 'start'),
-                ),
-                AxIconButton(
-                  icon: Icons.restart_alt_rounded,
-                  tooltip: 'Restart ${app.name}',
-                  onPressed: () => runAppAction(context, service, app, 'restart'),
-                ),
-                AxIconButton(icon: Icons.notes_rounded, tooltip: 'Logs for ${app.name}', onPressed: onOpen),
-                AxIconButton(
-                  icon: Icons.delete_outline_rounded,
-                  tooltip: 'Remove ${app.name}',
-                  color: c.danger,
-                  onPressed: () => removeApp(context, service, app),
-                ),
-              ],
+            SizedBox(
+              width: 80,
+              child: Text(app.running ? app.uptime : '—', style: mono, overflow: TextOverflow.ellipsis),
+            ),
+            SizedBox(
+              width: 210,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (open != null) AxButton.ghost(label: 'Open', onPressed: () => openAppInBrowser(context, open)),
+                  AxIconButton(
+                    icon: app.running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                    tooltip: app.running ? 'Stop ${app.name}' : 'Start ${app.name}',
+                    onPressed: () => runAppAction(context, service, app, app.running ? 'stop' : 'start'),
+                  ),
+                  AxIconButton(
+                    icon: Icons.restart_alt_rounded,
+                    tooltip: 'Restart ${app.name}',
+                    onPressed: () => runAppAction(context, service, app, 'restart'),
+                  ),
+                  AxIconButton(icon: Icons.notes_rounded, tooltip: 'Logs for ${app.name}', onPressed: onOpen),
+                  AxIconButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Remove ${app.name}',
+                    color: c.danger,
+                    onPressed: () => removeApp(context, service, app),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

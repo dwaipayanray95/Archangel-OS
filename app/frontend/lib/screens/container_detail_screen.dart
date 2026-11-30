@@ -7,6 +7,7 @@ import '../services/archangeld_connection.dart';
 import '../services/containers_service.dart';
 import '../ui/screens/apps/app_actions.dart';
 import '../ui/screens/apps/log_view.dart';
+import '../ui/screens/apps/run_app_page.dart' show AppTile;
 import '../ui/ui.dart';
 
 /// One app: status, details, actions and its live logs. A pushed page with a
@@ -71,6 +72,7 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
     final item = _current(svc);
     final open = appUriFor(item, host);
     final shortId = item.cid.isNotEmpty ? item.cid : (item.id.length > 12 ? item.id.substring(0, 12) : item.id);
+    final hasStack = item.stack.isNotEmpty && item.stack != 'standalone';
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -79,10 +81,18 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: c.text,
         leading: const BackButton(),
-        title: Text(
-          item.name,
-          style: ax.typo.title.copyWith(color: c.text),
-          overflow: TextOverflow.ellipsis,
+        title: Row(
+          children: [
+            AppTile(label: item.name, index: 0, size: 30),
+            SizedBox(width: ax.space.sm + 2),
+            Expanded(
+              child: Text(
+                item.name,
+                style: ax.typo.title.copyWith(color: c.text),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
       ),
       body: LayoutBuilder(
@@ -103,27 +113,46 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Wrap(
-                            spacing: ax.space.md,
+                            spacing: ax.space.sm,
                             runSpacing: ax.space.sm,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               appStatusBadge(item),
-                              Text(item.image, style: ax.typo.mono.copyWith(color: c.textMuted)),
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: ax.space.sm + 2, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: c.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(ax.radii.sm),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Text(item.image, style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12)),
+                              ),
+                              if (hasStack)
+                                Container(
+                                  padding: EdgeInsets.symmetric(horizontal: ax.space.sm + 2, vertical: 4),
+                                  decoration: BoxDecoration(color: c.infoWash, borderRadius: BorderRadius.circular(ax.radii.sm)),
+                                  child: Text(
+                                    'Stack: ${item.stack}',
+                                    style: ax.typo.caption.copyWith(color: c.info, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
                             ],
                           ),
                           SizedBox(height: ax.space.lg),
                           Wrap(
-                            spacing: ax.space.xl,
-                            runSpacing: ax.space.md,
+                            spacing: ax.space.sm,
+                            runSpacing: ax.space.sm,
                             children: [
-                              _Fact(label: 'CPU', value: appCpuText(item)),
-                              _Fact(label: 'Memory', value: appMemoryText(item)),
-                              _Fact(label: 'Ports', value: item.ports),
-                              _Fact(label: 'Running for', value: item.uptime),
-                              _Fact(label: 'ID', value: shortId),
+                              _Fact(icon: Icons.speed_rounded, label: 'CPU', value: appCpuText(item)),
+                              _Fact(icon: Icons.memory_rounded, label: 'Memory', value: appMemoryText(item)),
+                              _Fact(icon: Icons.lan_outlined, label: 'Ports', value: item.ports),
+                              _Fact(icon: Icons.schedule_rounded, label: 'Running for', value: item.uptime),
+                              _Fact(icon: Icons.fingerprint_rounded, label: 'ID', value: shortId),
                             ],
                           ),
                           SizedBox(height: ax.space.lg),
+                          Divider(height: 1, color: c.border),
+                          SizedBox(height: ax.space.md),
                           Wrap(
                             spacing: ax.space.sm,
                             runSpacing: ax.space.sm,
@@ -187,7 +216,8 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value});
+  const _Fact({required this.icon, required this.label, required this.value});
+  final IconData icon;
   final String label;
   final String value;
 
@@ -195,14 +225,30 @@ class _Fact extends StatelessWidget {
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: ax.typo.caption.copyWith(color: c.textMuted)),
-        const SizedBox(height: 2),
-        Text(value, style: ax.typo.label.copyWith(color: c.text)),
-      ],
+    return Container(
+      constraints: const BoxConstraints(minWidth: 120),
+      padding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: ax.space.sm + 2),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(ax.radii.md),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: c.textMuted),
+          SizedBox(width: ax.space.sm),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: ax.typo.caption.copyWith(color: c.textMuted, fontSize: 11.5)),
+              const SizedBox(height: 1),
+              Text(value, style: ax.typo.label.copyWith(color: c.text)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

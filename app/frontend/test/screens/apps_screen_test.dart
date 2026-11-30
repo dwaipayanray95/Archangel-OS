@@ -301,4 +301,26 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('wide view shows KPI strip, toggles grid/list, and filters by search', (tester) async {
+    await _pump(tester, _FakeContainers(_overview()), size: const Size(1400, 900));
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('CPU Load'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('apps-view-list')));
+    await tester.pump();
+    expect(find.text('UPTIME'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('apps-view-grid')));
+    await tester.pump();
+    expect(find.text('UPTIME'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('apps-search-toggle')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('apps-search')), 'postgres');
+    await tester.pump();
+    expect(find.text('db'), findsOneWidget);
+    expect(find.text('web'), findsNothing);
+  });
 }

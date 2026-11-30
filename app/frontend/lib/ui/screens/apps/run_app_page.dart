@@ -81,6 +81,8 @@ class _RunAppPageState extends State<RunAppPage> {
   final _name = TextEditingController();
   final _inside = TextEditingController();
   final _outside = TextEditingController();
+  final _catalogSearch = TextEditingController();
+  String _catalogQuery = '';
   PortVisibility _access = PortVisibility.private;
   final _ports = <_PortRow>[];
   final _folders = <_FolderRow>[];
@@ -96,7 +98,7 @@ class _RunAppPageState extends State<RunAppPage> {
 
   @override
   void dispose() {
-    for (final c in [_image, _name, _inside, _outside]) {
+    for (final c in [_image, _name, _inside, _outside, _catalogSearch]) {
       c.dispose();
     }
     _clearRows();
@@ -245,7 +247,14 @@ class _RunAppPageState extends State<RunAppPage> {
                   constraints: const BoxConstraints(maxWidth: 760),
                   child: SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(pad, ax.space.sm, pad, pad + MediaQuery.of(context).viewInsets.bottom),
-                    child: KeyedSubtree(key: ValueKey(_step), child: content),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _StepIndicator(step: _step),
+                        SizedBox(height: ax.space.lg),
+                        KeyedSubtree(key: ValueKey(_step), child: content),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -261,6 +270,11 @@ class _RunAppPageState extends State<RunAppPage> {
   Widget _pickView(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
+    final q = _catalogQuery.trim().toLowerCase();
+    final filtered = kAppCatalog.where((p) {
+      if (q.isEmpty || p.isCustom) return true;
+      return p.name.toLowerCase().contains(q) || p.blurb.toLowerCase().contains(q) || p.image.toLowerCase().contains(q);
+    }).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -270,7 +284,46 @@ class _RunAppPageState extends State<RunAppPage> {
           'Each app runs in its own sealed box on your server. Pick one to start; you can change everything on the next screen.',
           style: ax.typo.body.copyWith(color: c.textMuted),
         ),
-        SizedBox(height: ax.space.xl),
+        SizedBox(height: ax.space.lg),
+        SizedBox(
+          height: 40,
+          child: TextField(
+            key: const ValueKey('catalog-search'),
+            controller: _catalogSearch,
+            onChanged: (v) => setState(() => _catalogQuery = v),
+            style: ax.typo.body.copyWith(color: c.text, fontSize: 13.5),
+            decoration: InputDecoration(
+              hintText: 'Search catalog (e.g. Nextcloud, Vaultwarden, nginx)...',
+              hintStyle: ax.typo.caption.copyWith(color: c.textSubtle, fontSize: 13),
+              prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+              suffixIcon: _catalogQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: Icon(Icons.close_rounded, size: 16, color: c.textMuted),
+                      onPressed: () {
+                        _catalogSearch.clear();
+                        setState(() => _catalogQuery = '');
+                      },
+                    ),
+              filled: true,
+              fillColor: c.glass,
+              contentPadding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: 0),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ax.radii.pill),
+                borderSide: BorderSide(color: c.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ax.radii.pill),
+                borderSide: BorderSide(color: c.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ax.radii.pill),
+                borderSide: BorderSide(color: c.accent),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: ax.space.lg),
         LayoutBuilder(
           builder: (context, box) {
             final cols = box.maxWidth >= 560 ? 2 : 1;
@@ -280,7 +333,7 @@ class _RunAppPageState extends State<RunAppPage> {
               spacing: gap,
               runSpacing: gap,
               children: [
-                for (final (i, p) in kAppCatalog.indexed)
+                for (final p in filtered)
                   SizedBox(
                     width: w,
                     child: AxCard(
@@ -290,18 +343,43 @@ class _RunAppPageState extends State<RunAppPage> {
                       padding: EdgeInsets.all(ax.space.md + 2),
                       child: Row(
                         children: [
-                          AppTile(label: p.isCustom ? null : p.name, index: i, icon: p.isCustom ? Icons.add_rounded : null),
+                          AppTile(
+                            label: p.isCustom ? null : p.name,
+                            index: kAppCatalog.indexOf(p),
+                            icon: p.isCustom ? Icons.add_rounded : null,
+                          ),
                           SizedBox(width: ax.space.md),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(p.name, style: ax.typo.label.copyWith(color: c.text)),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        p.name,
+                                        style: ax.typo.label.copyWith(color: c.text),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (!p.isCustom && p.hostPort != null)
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: ax.space.xs + 2, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: c.surfaceAlt,
+                                          borderRadius: BorderRadius.circular(ax.radii.sm),
+                                          border: Border.all(color: c.border),
+                                        ),
+                                        child: Text(':${p.hostPort}', style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 11)),
+                                      ),
+                                  ],
+                                ),
                                 const SizedBox(height: 2),
                                 Text(p.blurb, style: ax.typo.caption.copyWith(color: c.textMuted, fontSize: 12.5)),
                               ],
                             ),
                           ),
+                          SizedBox(width: ax.space.xs),
                           Icon(Icons.chevron_right, color: c.textMuted),
                         ],
                       ),
@@ -1013,6 +1091,44 @@ class _MoreToggle extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({required this.step});
+  final _Step step;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    const steps = [(_Step.pick, '1. Choose'), (_Step.configure, '2. Configure'), (_Step.running, '3. Launch')];
+    return Wrap(
+      spacing: ax.space.sm,
+      runSpacing: ax.space.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (i, item) in steps.indexed) ...[
+          if (i > 0) Icon(Icons.chevron_right_rounded, size: 16, color: step.index >= item.$1.index ? c.accent : c.textSubtle),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: ax.space.sm + 2, vertical: 4),
+            decoration: BoxDecoration(
+              color: step == item.$1 ? c.accentWash : c.glass,
+              borderRadius: BorderRadius.circular(ax.radii.pill),
+              border: Border.all(color: step.index >= item.$1.index ? c.accent : c.border),
+            ),
+            child: Text(
+              item.$2,
+              style: ax.typo.caption.copyWith(
+                color: step.index >= item.$1.index ? c.accent : c.textMuted,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

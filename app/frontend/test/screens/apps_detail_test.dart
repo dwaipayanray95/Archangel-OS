@@ -104,4 +104,22 @@ void main() {
     expect(logLevelColor(c, 'debug'), c.textSubtle);
     expect(logLevelColor(c, 'INFO'), c.info);
   });
+
+  testWidgets('log viewer filters by level and search query', (tester) async {
+    await _pump(tester, const Size(1400, 900), Brightness.dark);
+    expect(find.text('3 lines'), findsOneWidget);
+
+    await tester.tap(find.text('Errors'));
+    await tester.pump();
+    expect(find.text('1 lines'), findsOneWidget);
+    expect(find.textContaining('upstream failed', findRichText: true), findsOneWidget);
+    expect(find.textContaining('listening on :80', findRichText: true), findsNothing);
+
+    await tester.tap(find.text('All'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('log-search')), 'slow');
+    await tester.pump();
+    expect(find.text('1 lines'), findsOneWidget);
+    expect(find.textContaining('slow request', findRichText: true), findsOneWidget);
+  });
 }
