@@ -11,7 +11,7 @@ import '../../screens/terminal_screen.dart';
 
 const axSectionIcons = <AxSection, IconData>{
   AxSection.home: Icons.home_outlined,
-  AxSection.apps: Icons.apps_rounded,
+  AxSection.apps: Icons.view_in_ar_outlined,
   AxSection.files: Icons.folder_outlined,
   AxSection.terminal: Icons.terminal_rounded,
   AxSection.activity: Icons.show_chart_rounded,
@@ -21,7 +21,7 @@ const axSectionIcons = <AxSection, IconData>{
 
 const axSectionSelectedIcons = <AxSection, IconData>{
   AxSection.home: Icons.home_rounded,
-  AxSection.apps: Icons.apps_rounded,
+  AxSection.apps: Icons.view_in_ar_rounded,
   AxSection.files: Icons.folder_rounded,
   AxSection.terminal: Icons.terminal_rounded,
   AxSection.activity: Icons.show_chart_rounded,

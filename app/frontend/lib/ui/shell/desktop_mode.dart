@@ -969,7 +969,7 @@ class _DesktopModeViewState extends State<DesktopModeView> {
         prefs.showWidget ? Icons.visibility_off_outlined : Icons.monitor_heart_outlined,
       ),
       const DeskMenuItem('tidy', 'Tidy up windows', Icons.grid_view_outlined),
-      const DeskMenuItem('apps', 'All apps', Icons.apps_rounded),
+      const DeskMenuItem('apps', 'App Launcher', Icons.widgets_rounded),
     ]);
     if (!context.mounted) return;
     switch (choice) {
@@ -1098,7 +1098,7 @@ class _DesktopModeViewState extends State<DesktopModeView> {
               ),
               if (widget.windows.launcherOpen)
                 Positioned.fill(
-                  child: _Launcher(onClose: () => widget.windows.toggleLauncher(false), onOpen: _open),
+                  child: _Launcher(windows: widget.windows, onClose: () => widget.windows.toggleLauncher(false), onOpen: _open),
                 ),
               if (_switcherOpen && _switcherApps.isNotEmpty)
                 Positioned.fill(
@@ -2246,8 +2246,8 @@ class _Dock extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _DockButton(
-              icon: Icons.apps_rounded,
-              label: 'All apps',
+              icon: Icons.widgets_rounded,
+              label: 'App Launcher',
               size: size,
               vertical: vertical,
               highlighted: true,
@@ -2337,7 +2337,9 @@ class _DockButton extends StatelessWidget {
 }
 
 class _Launcher extends StatefulWidget {
-  const _Launcher({required this.onClose, required this.onOpen});
+  const _Launcher({required this.windows, required this.onClose, required this.onOpen});
+
+  final DesktopWindows windows;
   final VoidCallback onClose;
   final void Function(AxSection) onOpen;
 
@@ -2346,113 +2348,393 @@ class _Launcher extends StatefulWidget {
 }
 
 class _LauncherState extends State<_Launcher> {
+  final TextEditingController _searchController = TextEditingController();
   String _q = '';
+  int _selectedIndex = 0;
 
   static const _blurbs = <AxSection, String>{
-    AxSection.home: 'Health at a glance',
-    AxSection.apps: 'Run and manage apps',
-    AxSection.files: 'Browse and download',
-    AxSection.terminal: 'Command line',
-    AxSection.activity: 'Live charts',
-    AxSection.services: 'Background helpers',
-    AxSection.settings: 'Servers, devices, updates',
+    AxSection.home: 'System health & overview',
+    AxSection.apps: 'Docker & server apps',
+    AxSection.files: 'Browse, preview & upload',
+    AxSection.terminal: 'Interactive SSH shell',
+    AxSection.activity: 'Live CPU, RAM & network',
+    AxSection.services: 'Background daemons',
+    AxSection.settings: 'Servers, devices & theme',
   };
+
+  static const _groups = <(String, List<AxSection>)>[
+    ('Workspace', [AxSection.home, AxSection.files, AxSection.terminal]),
+    ('Server & Cloud', [AxSection.apps, AxSection.activity, AxSection.services]),
+    ('System', [AxSection.settings]),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<AxSection> _filteredItems() {
+    final q = _q.trim().toLowerCase();
+    if (q.isEmpty) {
+      return [for (final g in _groups) ...g.$2];
+    }
+    return AxSection.values.where((s) => axSectionLabels[s]!.toLowerCase().contains(q) || _blurbs[s]!.toLowerCase().contains(q)).toList();
+  }
+
+  (Color, Color) _iconColors(AxSection s, AxPalette c) {
+    return switch (s) {
+      AxSection.home || AxSection.files => (c.accent, c.accentWash),
+      AxSection.apps || AxSection.services => (c.info, c.infoWash),
+      AxSection.terminal => (c.success, c.successWash),
+      AxSection.activity => (c.warning, c.warningWash),
+      AxSection.settings => (c.textMuted, c.surfaceHigh),
+    };
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final items = _filteredItems();
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      widget.onClose();
+      return KeyEventResult.handled;
+    }
+    if (items.isEmpty) return KeyEventResult.ignored;
+
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      setState(() => _selectedIndex = (_selectedIndex + 1) % items.length);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp || event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      setState(() => _selectedIndex = (_selectedIndex - 1 + items.length) % items.length);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      final idx = _selectedIndex.clamp(0, items.length - 1);
+      widget.onOpen(items[idx]);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
     final q = _q.trim().toLowerCase();
-    final items = AxSection.values
-        .where((s) => q.isEmpty || axSectionLabels[s]!.toLowerCase().contains(q) || _blurbs[s]!.toLowerCase().contains(q))
-        .toList();
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: widget.onClose,
-            child: ColoredBox(color: c.scrim.withValues(alpha: 0.35)),
+    final items = _filteredItems();
+    final safeIndex = items.isEmpty ? 0 : _selectedIndex.clamp(0, items.length - 1);
+
+    return Focus(
+      onKeyEvent: _handleKey,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: widget.onClose,
+              child: ColoredBox(color: c.scrim.withValues(alpha: 0.42)),
+            ),
           ),
-        ),
-        Align(
-          alignment: const Alignment(0, -0.55),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 580),
-            child: Padding(
-              padding: EdgeInsets.all(ax.space.xl),
-              child: AxGlass(
-                strong: true,
-                blur: true,
-                shadow: true,
-                radius: ax.radii.xl,
-                padding: EdgeInsets.all(ax.space.lg + 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      autofocus: true,
-                      onChanged: (v) => setState(() => _q = v),
-                      onSubmitted: (_) {
-                        if (items.isNotEmpty) widget.onOpen(items.first);
-                      },
-                      decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search apps and places'),
-                    ),
-                    SizedBox(height: ax.space.lg),
-                    if (items.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.all(ax.space.lg),
-                        child: Text('Nothing matches "$_q".', style: ax.typo.body.copyWith(color: c.textMuted)),
-                      )
-                    else
-                      Wrap(
-                        spacing: ax.space.sm,
-                        runSpacing: ax.space.sm,
-                        children: [
-                          for (final s in items)
-                            SizedBox(
-                              width: 120,
-                              child: Semantics(
-                                button: true,
-                                label: 'Open ${axSectionLabels[s]}',
-                                excludeSemantics: true,
-                                onTap: () => widget.onOpen(s),
-                                child: InkWell(
-                                  onTap: () => widget.onOpen(s),
-                                  borderRadius: BorderRadius.circular(ax.radii.md),
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: ax.space.md, horizontal: ax.space.xs),
-                                    child: Column(
-                                      children: [
-                                        Container(
-                                          width: 54,
-                                          height: 54,
-                                          decoration: BoxDecoration(color: c.accentWash, borderRadius: BorderRadius.circular(16)),
-                                          child: Icon(axSectionIcons[s], color: c.accent, size: 26),
-                                        ),
-                                        SizedBox(height: ax.space.sm),
-                                        Text(axSectionLabels[s]!, style: ax.typo.label.copyWith(color: c.text, fontSize: 13)),
-                                        Text(
-                                          _blurbs[s]!,
-                                          textAlign: TextAlign.center,
-                                          maxLines: 2,
-                                          style: ax.typo.caption.copyWith(color: c.textMuted),
-                                        ),
-                                      ],
-                                    ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 660, maxHeight: 560),
+              child: Padding(
+                padding: EdgeInsets.all(ax.space.xl),
+                child: AxGlass(
+                  strong: true,
+                  blur: true,
+                  shadow: true,
+                  radius: ax.radii.xl,
+                  padding: EdgeInsets.zero,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(ax.radii.xl),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Search Header
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(ax.space.lg, ax.space.lg, ax.space.lg, ax.space.md),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  autofocus: true,
+                                  onChanged: (v) => setState(() {
+                                    _q = v;
+                                    _selectedIndex = 0;
+                                  }),
+                                  onSubmitted: (_) {
+                                    if (items.isNotEmpty) widget.onOpen(items[safeIndex]);
+                                  },
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    prefixIcon: Icon(Icons.search_rounded, size: 20, color: c.accent),
+                                    hintText: 'Search workspaces, tools & server apps…',
+                                    suffixIcon: _q.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(Icons.clear_rounded, size: 16),
+                                            onPressed: () => setState(() {
+                                              _q = '';
+                                              _searchController.clear();
+                                              _selectedIndex = 0;
+                                            }),
+                                          )
+                                        : null,
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                  ],
+                              SizedBox(width: ax.space.sm),
+                              _KeycapBadge(label: 'ESC', onTap: widget.onClose),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: c.border),
+
+                        // Categorized or filtered grid
+                        Flexible(
+                          child: items.isEmpty
+                              ? Padding(
+                                  padding: EdgeInsets.all(ax.space.xl),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.search_off_rounded, size: 32, color: c.textSubtle),
+                                      SizedBox(height: ax.space.sm),
+                                      Text('Nothing matches "$_q".', style: ax.typo.body.copyWith(color: c.textMuted)),
+                                    ],
+                                  ),
+                                )
+                              : LayoutBuilder(
+                                  builder: (context, box) {
+                                    final cols = box.maxWidth >= 460 ? 2 : 1;
+                                    final tileWidth = (box.maxWidth - ax.space.lg * 2 - ax.space.sm * (cols - 1)) / cols;
+                                    return SingleChildScrollView(
+                                      padding: EdgeInsets.all(ax.space.lg),
+                                      child: q.isNotEmpty
+                                          ? Wrap(
+                                              spacing: ax.space.sm,
+                                              runSpacing: ax.space.sm,
+                                              children: [
+                                                for (var i = 0; i < items.length; i++)
+                                                  _buildTile(items[i], tileWidth, highlighted: i == safeIndex),
+                                              ],
+                                            )
+                                          : Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                for (var gi = 0; gi < _groups.length; gi++) ...[
+                                                  if (gi > 0) SizedBox(height: ax.space.md),
+                                                  Padding(
+                                                    padding: EdgeInsets.only(left: 2, bottom: ax.space.xs + 2),
+                                                    child: Text(
+                                                      _groups[gi].$1.toUpperCase(),
+                                                      style: ax.typo.caption.copyWith(
+                                                        color: c.textSubtle,
+                                                        fontWeight: FontWeight.w700,
+                                                        letterSpacing: 0.8,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Wrap(
+                                                    spacing: ax.space.sm,
+                                                    runSpacing: ax.space.sm,
+                                                    children: [
+                                                      for (final s in _groups[gi].$2)
+                                                        _buildTile(s, tileWidth, highlighted: items.indexOf(s) == safeIndex),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                    );
+                                  },
+                                ),
+                        ),
+
+                        // Footer hints
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: ax.space.lg, vertical: ax.space.sm),
+                          decoration: BoxDecoration(
+                            color: c.surfaceAlt.withValues(alpha: 0.7),
+                            border: Border(top: BorderSide(color: c.border)),
+                          ),
+                          child: Row(
+                            children: [
+                              Text('↑↓ Navigate  ·  ↵ Open  ·  Esc Close', style: ax.typo.caption.copyWith(color: c.textSubtle)),
+                              const Spacer(),
+                              Text(
+                                '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                                style: ax.typo.caption.copyWith(color: c.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTile(AxSection s, double width, {required bool highlighted}) {
+    final win = widget.windows.windowFor(s);
+    final (fg, bg) = _iconColors(s, context.ax.colors);
+    return SizedBox(
+      width: width,
+      child: _LauncherTile(
+        section: s,
+        blurb: _blurbs[s]!,
+        fgColor: fg,
+        bgColor: bg,
+        highlighted: highlighted,
+        isOpen: win != null,
+        isMinimized: win?.minimized ?? false,
+        onTap: () => widget.onOpen(s),
+      ),
+    );
+  }
+}
+
+class _LauncherTile extends StatefulWidget {
+  const _LauncherTile({
+    required this.section,
+    required this.blurb,
+    required this.fgColor,
+    required this.bgColor,
+    required this.highlighted,
+    required this.isOpen,
+    required this.isMinimized,
+    required this.onTap,
+  });
+
+  final AxSection section;
+  final String blurb;
+  final Color fgColor;
+  final Color bgColor;
+  final bool highlighted;
+  final bool isOpen;
+  final bool isMinimized;
+  final VoidCallback onTap;
+
+  @override
+  State<_LauncherTile> createState() => _LauncherTileState();
+}
+
+class _LauncherTileState extends State<_LauncherTile> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final label = axSectionLabels[widget.section]!;
+    final active = _hovered || widget.highlighted;
+
+    return Semantics(
+      button: true,
+      label: 'Open $label',
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: ax.space.sm + 2),
+            decoration: BoxDecoration(
+              color: active ? c.accentWash : c.surfaceAlt.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(ax.radii.md),
+              border: Border.all(color: active ? c.accent.withValues(alpha: 0.55) : c.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: widget.bgColor, borderRadius: BorderRadius.circular(ax.radii.md)),
+                  child: Icon(axSectionIcons[widget.section], color: widget.fgColor, size: 20),
+                ),
+                SizedBox(width: ax.space.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ax.typo.label.copyWith(color: c.text, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.blurb,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ax.typo.caption.copyWith(color: c.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.isOpen) ...[
+                  SizedBox(width: ax.space.xs),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: widget.isMinimized ? c.surfaceHigh : c.accentWash,
+                      borderRadius: BorderRadius.circular(ax.radii.pill),
+                    ),
+                    child: Text(
+                      widget.isMinimized ? 'Minimized' : 'Open',
+                      style: ax.typo.caption.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: widget.isMinimized ? c.textMuted : c.accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _KeycapBadge extends StatelessWidget {
+  const _KeycapBadge({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(ax.radii.sm),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: c.surfaceAlt,
+          borderRadius: BorderRadius.circular(ax.radii.sm),
+          border: Border.all(color: c.border),
+        ),
+        child: Text(label, style: ax.typo.mono.copyWith(fontSize: 11, color: c.textMuted)),
+      ),
     );
   }
 }

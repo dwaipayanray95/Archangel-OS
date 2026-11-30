@@ -203,7 +203,7 @@ void main() {
       expect(find.byType(DesktopModeView), findsOneWidget);
       expect(find.byType(AxSidebar), findsNothing);
       expect(find.byKey(const ValueKey('win-home')), findsOneWidget);
-      expect(find.byTooltip('All apps'), findsOneWidget);
+      expect(find.byTooltip('App Launcher'), findsOneWidget);
       expect(find.byType(OverviewScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -372,15 +372,34 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('dock-hot-zone')), findsOneWidget);
       final hidden = tester.widget<AnimatedOpacity>(
-        find.ancestor(of: find.byTooltip('All apps'), matching: find.byType(AnimatedOpacity)).first,
+        find.ancestor(of: find.byTooltip('App Launcher'), matching: find.byType(AnimatedOpacity)).first,
       );
       expect(hidden.opacity, 0);
       await tester.tapAt(const Offset(700, 897));
       await _settle(tester);
       final shown = tester.widget<AnimatedOpacity>(
-        find.ancestor(of: find.byTooltip('All apps'), matching: find.byType(AnimatedOpacity)).first,
+        find.ancestor(of: find.byTooltip('App Launcher'), matching: find.byType(AnimatedOpacity)).first,
       );
       expect(shown.opacity, 1);
+    });
+
+    testWidgets('App Launcher shows categorized sections, live Open status, and filters cleanly', (tester) async {
+      await pumpAppShell(tester, layout: AxLayout.desktop);
+      await _settle(tester);
+
+      await tester.tap(find.byTooltip('App Launcher'));
+      await _settle(tester);
+
+      expect(find.text('WORKSPACE'), findsOneWidget);
+      expect(find.text('SERVER & CLOUD'), findsOneWidget);
+      expect(find.text('SYSTEM'), findsOneWidget);
+      expect(find.text('Docker & server apps'), findsOneWidget);
+      expect(find.text('Open'), findsWidgets);
+
+      await tester.enterText(find.byType(TextField).last, 'docker');
+      await _settle(tester);
+      expect(find.text('Docker & server apps'), findsOneWidget);
+      expect(find.text('WORKSPACE'), findsNothing);
     });
 
     testWidgets('phones never show Desktop mode', (tester) async {
