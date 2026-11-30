@@ -407,4 +407,123 @@ void main() {
       }
     });
   });
+
+  group('hierarchical window docking', () {
+    testWidgets('dragging onto a docked window edge previews after dwell and splits it', (tester) async {
+      final d = desk()
+        ..open(AxSection.home)
+        ..open(AxSection.terminal)
+        ..open(AxSection.files);
+
+      // Dock Home to left and Terminal to right.
+      d.snapWindow(AxSection.home, DeskSnap.left);
+      d.snapWindow(AxSection.terminal, DeskSnap.right);
+      final homeRect = d.windowFor(AxSection.home)!.rect;
+      final termRect = d.windowFor(AxSection.terminal)!.rect;
+      expect(homeRect.width, closeTo((1200 - 12) / 2, 0.01));
+      expect(termRect.left, closeTo(homeRect.right + 4, 0.01));
+
+      // Drag Files onto the bottom edge of Home.
+      d.startMove(AxSection.files);
+      final bottomZonePointer = Offset(homeRect.center.dx, homeRect.bottom - 12);
+      d.move(AxSection.files, Offset.zero, pointer: bottomZonePointer);
+      expect(d.dockTarget, isNull, reason: 'no dock preview before dwell');
+      await tester.pump(kDeskDockDwell);
+      expect(d.dockTarget, const DockTarget(target: AxSection.home, side: DockSide.bottom));
+      expect(d.snapPreview, isNotNull);
+      d.endMove(AxSection.files);
+
+      // Home and Files now split the left column vertically, while Terminal stays full height on the right.
+      final newHome = d.windowFor(AxSection.home)!.rect;
+      final newFiles = d.windowFor(AxSection.files)!.rect;
+      final newTerm = d.windowFor(AxSection.terminal)!.rect;
+      expect(newHome.width, closeTo(homeRect.width, 0.01));
+      expect(newFiles.width, closeTo(homeRect.width, 0.01));
+      expect(newHome.height, closeTo((700 - 12) / 2, 0.01));
+      expect(newFiles.top, closeTo(newHome.bottom + 4, 0.01));
+      expect(newTerm.height, 700 - 8);
+    });
+
+    testWidgets('hovering in the center of a window or flicking across does not dock', (tester) async {
+      final d = desk()
+        ..open(AxSection.home)
+        ..open(AxSection.files);
+      d.snapWindow(AxSection.home, DeskSnap.left);
+      final homeRect = d.windowFor(AxSection.home)!.rect;
+
+      // Center of Home does not trigger a dock target.
+      d.startMove(AxSection.files);
+      d.move(AxSection.files, Offset.zero, pointer: homeRect.center);
+      await tester.pump(kDeskDockDwell * 2);
+      expect(d.dockTarget, isNull);
+
+      // Quick flick into edge and out before dwell does not dock.
+      d.move(AxSection.files, Offset.zero, pointer: Offset(homeRect.right - 10, homeRect.center.dy));
+      await tester.pump(kDeskDockDwell ~/ 2);
+      d.move(AxSection.files, Offset.zero, pointer: const Offset(900, 350));
+      await tester.pump(kDeskDockDwell * 2);
+      d.endMove(AxSection.files);
+      expect(d.isDocked(AxSection.files), isFalse);
+    });
+
+    testWidgets('outer bottom edge wraps entire dock tree in a full-width bottom row', (tester) async {
+      final d = desk()
+        ..open(AxSection.home)
+        ..open(AxSection.terminal)
+        ..open(AxSection.files);
+      d.snapWindow(AxSection.home, DeskSnap.left);
+      d.snapWindow(AxSection.terminal, DeskSnap.right);
+
+      d.startMove(AxSection.files);
+      d.move(AxSection.files, Offset.zero, pointer: const Offset(600, 695));
+      await tester.pump(kDeskSnapDwell);
+      expect(d.snap, DeskSnap.bottom);
+      d.endMove(AxSection.files);
+
+      final filesRect = d.windowFor(AxSection.files)!.rect;
+      expect(filesRect.width, 1200 - 8);
+      expect(filesRect.bottom, closeTo(700 - 4, 0.01));
+      expect(d.windowFor(AxSection.home)!.rect.bottom, closeTo(filesRect.top - 4, 0.01));
+      expect(d.windowFor(AxSection.terminal)!.rect.bottom, closeTo(filesRect.top - 4, 0.01));
+    });
+
+    test('pulling out, closing, or minimizing a docked window reflows its sibling', () {
+      final d = desk()
+        ..open(AxSection.home)
+        ..open(AxSection.terminal)
+        ..open(AxSection.files);
+      d.snapWindow(AxSection.home, DeskSnap.left);
+      d.snapWindow(AxSection.terminal, DeskSnap.right);
+      d.dockWindow(AxSection.files, target: AxSection.home, side: DockSide.bottom);
+
+      final leftColWidth = d.windowFor(AxSection.home)!.rect.width;
+      // Minimize Files -> Home reclaims the full left column height.
+      d.minimize(AxSection.files);
+      expect(d.isDocked(AxSection.files), isFalse);
+      expect(d.windowFor(AxSection.home)!.rect.width, closeTo(leftColWidth, 0.01));
+      expect(d.windowFor(AxSection.home)!.rect.height, 700 - 8);
+
+      // Pull Home out -> Terminal reclaims the full screen.
+      d.startMove(AxSection.home);
+      d.move(AxSection.home, const Offset(30, 30), pointer: const Offset(400, 300));
+      d.endMove(AxSection.home);
+      expect(d.isDocked(AxSection.home), isFalse);
+      expect(d.windowFor(AxSection.terminal)!.rect.width, 1200 - 8);
+    });
+
+    test('dock splitters resize both panes proportionally and clamp ratio', () {
+      final d = desk()
+        ..open(AxSection.home)
+        ..open(AxSection.terminal);
+      d.snapWindow(AxSection.home, DeskSnap.left);
+      d.snapWindow(AxSection.terminal, DeskSnap.right);
+
+      final splitters = d.dockSplitters;
+      expect(splitters, hasLength(1));
+      final beforeW = d.windowFor(AxSection.home)!.rect.width;
+      d.resizeSplit(splitters.first.node, const Offset(100, 0), splitters.first.parentBounds);
+      expect(d.windowFor(AxSection.home)!.rect.width, greaterThan(beforeW));
+      expect(d.windowFor(AxSection.terminal)!.rect.left, closeTo(d.windowFor(AxSection.home)!.rect.right + 4, 0.01));
+    });
+  });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../models/file_entry.dart';
 import '../../../services/files_service.dart';
@@ -38,7 +39,13 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   final TextEditingController _filterController = TextEditingController();
   String _filter = '';
   late FilesSortChoice _sort;
+  FilesViewMode _viewMode = FilesViewMode.list;
+  FilesTypeFilter _typeFilter = FilesTypeFilter.all;
   FileEntryModel? _selectedFile;
+
+  // Navigation history for Back / Forward buttons.
+  final List<String> _history = [];
+  int _historyIndex = -1;
 
   // Upload tracking: the card shows while [_uploadProgress] is set.
   UploadProgress? _uploadProgress;
@@ -52,6 +59,11 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   void initState() {
     super.initState();
     _sort = widget.sort;
+    final initial = widget.files.currentPath;
+    if (initial.isNotEmpty) {
+      _history.add(initial);
+      _historyIndex = 0;
+    }
   }
 
   @override
@@ -74,17 +86,120 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
     widget.onSortChanged?.call(choice);
   }
 
+  void _navigateTo(String path, {bool recordHistory = true}) {
+    setState(() {
+      _filter = '';
+      _filterController.clear();
+      _typeFilter = FilesTypeFilter.all;
+      _selectedFile = null;
+      if (recordHistory) {
+        if (_historyIndex >= 0 && _historyIndex < _history.length - 1) {
+          _history.removeRange(_historyIndex + 1, _history.length);
+        }
+        if (_history.isEmpty || _history.last != path) {
+          _history.add(path);
+          _historyIndex = _history.length - 1;
+        }
+      }
+    });
+    widget.files.loadDirectory(path);
+  }
+
+  bool get _canGoBack => _historyIndex > 0;
+  bool get _canGoForward => _historyIndex >= 0 && _historyIndex < _history.length - 1;
+
+  void _goBack() {
+    if (!_canGoBack) return;
+    _historyIndex--;
+    _navigateTo(_history[_historyIndex], recordHistory: false);
+  }
+
+  void _goForward() {
+    if (!_canGoForward) return;
+    _historyIndex++;
+    _navigateTo(_history[_historyIndex], recordHistory: false);
+  }
+
   void _onOpen(FileEntryModel e) {
     if (e.isDir) {
-      setState(() {
-        _filter = '';
-        _filterController.clear();
-        _selectedFile = null;
-      });
-      widget.files.loadDirectory(e.path);
+      _navigateTo(e.path);
     } else {
       setState(() => _selectedFile = e);
       widget.files.openFilePreview(e.path);
+    }
+  }
+
+  Future<void> _copyText(String value, String message) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _handleCopyPrivateLink(FileEntryModel entry) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final res = await widget.files.privateLink(entry.path);
+    if (!mounted) return;
+    if (res.ok && res.url != null) {
+      await Clipboard.setData(ClipboardData(text: res.url!));
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Link copied. It opens only on your own devices.')));
+    } else {
+      messenger.showSnackBar(SnackBar(content: Text(res.error ?? 'Could not create link')));
+    }
+  }
+
+  Future<void> _showEntryContextMenu(BuildContext context, FileEntryModel entry, Offset globalPosition) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final position = RelativeRect.fromRect(Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1), Offset.zero & overlay.size);
+    final choice = await showMenu<String>(
+      context: context,
+      position: position,
+      items: [
+        PopupMenuItem(
+          value: 'open',
+          child: Row(
+            children: [
+              Icon(entry.isDir ? Icons.folder_open_rounded : Icons.visibility_outlined, size: 18),
+              const SizedBox(width: 10),
+              Text(entry.isDir ? 'Open folder' : 'Preview file'),
+            ],
+          ),
+        ),
+        if (entry.isDir)
+          const PopupMenuItem(
+            value: 'terminal',
+            child: Row(children: [Icon(Icons.terminal_rounded, size: 18), SizedBox(width: 10), Text('Open terminal here')]),
+          )
+        else
+          const PopupMenuItem(
+            value: 'download',
+            child: Row(children: [Icon(Icons.download_rounded, size: 18), SizedBox(width: 10), Text('Download')]),
+          ),
+        const PopupMenuItem(
+          value: 'copy_path',
+          child: Row(children: [Icon(Icons.content_copy_rounded, size: 18), SizedBox(width: 10), Text('Copy path')]),
+        ),
+        if (!entry.isDir && widget.files.supportsPrivateLink)
+          const PopupMenuItem(
+            value: 'copy_link',
+            child: Row(children: [Icon(Icons.link_rounded, size: 18), SizedBox(width: 10), Text('Copy private link')]),
+          ),
+      ],
+    );
+
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'open':
+        _onOpen(entry);
+      case 'terminal':
+        widget.onOpenTerminal(entry.path);
+      case 'download':
+        await _handleDownloadFile(entry);
+      case 'copy_path':
+        await _copyText(entry.path, 'Path copied');
+      case 'copy_link':
+        await _handleCopyPrivateLink(entry);
     }
   }
 
@@ -192,7 +307,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   }
 
   // --------------------------------------------------------------------------
-  // Wide Layout (>= 720)
+  // Wide Layout (>= 560)
   // --------------------------------------------------------------------------
   Widget _buildWide(BuildContext context) {
     final ax = context.ax;
@@ -206,25 +321,40 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
     final all = listing?.entries ?? const <FileEntryModel>[];
     final hiddenCount = all.where((e) => e.name.startsWith('.')).length;
     final shown = sortEntries(all.where((e) => files.showHidden || !e.name.startsWith('.')), sort: _sort);
-    final filtered = _filter.isEmpty ? shown : shown.where((e) => e.name.toLowerCase().contains(_filter.toLowerCase())).toList();
+    final typeFiltered = _typeFilter == FilesTypeFilter.all ? shown : shown.where((e) => matchesTypeFilter(e, _typeFilter)).toList();
+    final filtered = _filter.isEmpty
+        ? typeFiltered
+        : typeFiltered.where((e) => e.name.toLowerCase().contains(_filter.toLowerCase())).toList();
+
+    final crumbs = buildCrumbs(effectivePath, rootPath: rootPath, collapseNarrow: false);
+    final parentCrumb = crumbs.length >= 2 ? crumbs[crumbs.length - 2] : null;
 
     return Padding(
       padding: EdgeInsets.all(ax.space.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top row: Breadcrumbs on the left, action icon(s) on the right
+          // Top browser bar: Back / Forward / Up + Address pill + Terminal / Upload
           Row(
             children: [
+              _NavButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onPressed: _canGoBack ? _goBack : null),
+              SizedBox(width: ax.space.xs),
+              _NavButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward', onPressed: _canGoForward ? _goForward : null),
+              SizedBox(width: ax.space.xs),
+              _NavButton(
+                icon: Icons.arrow_upward_rounded,
+                tooltip: 'Up to parent folder',
+                onPressed: parentCrumb != null ? () => _navigateTo(parentCrumb.path) : null,
+              ),
+              SizedBox(width: ax.space.sm),
               Expanded(
-                child: _BreadcrumbBar(
+                child: _AddressBar(
                   path: effectivePath,
                   rootPath: rootPath,
                   collapseNarrow: false,
-                  onTapCrumb: (path) {
-                    setState(() => _selectedFile = null);
-                    files.loadDirectory(path);
-                  },
+                  onTapCrumb: _navigateTo,
+                  onCopyPath: () => _copyText(effectivePath, 'Folder path copied'),
+                  onRefresh: () => files.loadDirectory(effectivePath, forceRefresh: true),
                 ),
               ),
               SizedBox(width: ax.space.sm),
@@ -241,8 +371,10 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
           ),
           SizedBox(height: ax.space.md),
 
-          // Toolbar
+          // Toolbar + Category chips
           _buildToolbar(context, wide: true, filteredCount: filtered.length, hiddenCount: hiddenCount),
+          SizedBox(height: ax.space.sm),
+          _TypeFilterBar(selected: _typeFilter, onSelected: (f) => setState(() => _typeFilter = f)),
           SizedBox(height: ax.space.md),
 
           // Upload card if uploading
@@ -258,7 +390,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
             SizedBox(height: ax.space.md),
           ],
 
-          // Main list + optional preview card
+          // Main list/grid + optional preview card
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,13 +398,21 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
                 Expanded(
                   child: AxCard(
                     padding: EdgeInsets.zero,
-                    child: _buildListOrState(
-                      context,
-                      wide: true,
-                      allEntries: all,
-                      filteredEntries: filtered,
-                      rootPath: rootPath,
-                      effectivePath: effectivePath,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: _buildListOrState(
+                            context,
+                            wide: true,
+                            allEntries: all,
+                            filteredEntries: filtered,
+                            rootPath: rootPath,
+                            effectivePath: effectivePath,
+                          ),
+                        ),
+                        if (files.error == null && !(files.loading && files.listing == null))
+                          _FilesStatusFooter(entries: filtered, hiddenCount: hiddenCount, selected: _selectedFile),
+                      ],
                     ),
                   ),
                 ),
@@ -296,7 +436,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   }
 
   // --------------------------------------------------------------------------
-  // Narrow Layout (< 720)
+  // Narrow Layout (< 560)
   // --------------------------------------------------------------------------
   Widget _buildNarrow(BuildContext context) {
     final ax = context.ax;
@@ -321,26 +461,21 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
 
     final all = listing?.entries ?? const <FileEntryModel>[];
     final shown = sortEntries(all.where((e) => files.showHidden || !e.name.startsWith('.')), sort: _sort);
-    final filtered = _filter.isEmpty ? shown : shown.where((e) => e.name.toLowerCase().contains(_filter.toLowerCase())).toList();
+    final typeFiltered = _typeFilter == FilesTypeFilter.all ? shown : shown.where((e) => matchesTypeFilter(e, _typeFilter)).toList();
+    final filtered = _filter.isEmpty
+        ? typeFiltered
+        : typeFiltered.where((e) => e.name.toLowerCase().contains(_filter.toLowerCase())).toList();
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(ax.space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top row: Breadcrumbs on the left (collapsed to … on narrow), action icon(s) on the right
+          // Top row: Address bar on the left (collapsed to … on narrow), action icon(s) on the right
           Row(
             children: [
               Expanded(
-                child: _BreadcrumbBar(
-                  path: effectivePath,
-                  rootPath: rootPath,
-                  collapseNarrow: true,
-                  onTapCrumb: (path) {
-                    setState(() => _selectedFile = null);
-                    files.loadDirectory(path);
-                  },
-                ),
+                child: _AddressBar(path: effectivePath, rootPath: rootPath, collapseNarrow: true, onTapCrumb: _navigateTo),
               ),
               SizedBox(width: ax.space.xs),
               AxIconButton(
@@ -399,7 +534,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
     final files = widget.files;
 
     final controls = Wrap(
-      spacing: ax.space.md,
+      spacing: ax.space.sm,
       runSpacing: ax.space.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -457,6 +592,9 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
           ),
         ),
 
+        // View mode switcher (List / Grid)
+        if (wide) _ViewModeToggle(mode: _viewMode, onChanged: (m) => setState(() => _viewMode = m)),
+
         // Show hidden files icon button
         Semantics(
           button: true,
@@ -490,7 +628,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   }
 
   // --------------------------------------------------------------------------
-  // List or State View
+  // List / Grid or State View
   // --------------------------------------------------------------------------
   Widget _buildListOrState(
     BuildContext context, {
@@ -542,6 +680,15 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
           },
         );
       }
+      if (_typeFilter != FilesTypeFilter.all) {
+        return EmptyState(
+          icon: Icons.filter_alt_off_outlined,
+          title: 'No ${_typeFilter.label.toLowerCase()} here',
+          message: 'Switch back to All to see everything in this folder.',
+          actionLabel: 'Show all',
+          onAction: () => setState(() => _typeFilter = FilesTypeFilter.all),
+        );
+      }
       if (!files.showHidden && allEntries.any((e) => e.name.startsWith('.'))) {
         return EmptyState(
           icon: Icons.visibility_off_outlined,
@@ -553,8 +700,33 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
       return const EmptyState(icon: Icons.folder_open_outlined, title: 'This folder is empty', message: 'Nothing has been saved here yet.');
     }
 
-    // 4. File list
+    // 4. File list or grid
     final c = context.ax.colors;
+    if (wide && _viewMode == FilesViewMode.grid) {
+      return GridView.builder(
+        padding: EdgeInsets.all(context.ax.space.md),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 196,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.08,
+        ),
+        itemCount: filteredEntries.length,
+        itemBuilder: (context, i) {
+          final e = filteredEntries[i];
+          final selected = _selectedFile?.path == e.path;
+          return _GridFileCard(
+            entry: e,
+            selected: selected,
+            onTap: () => _onOpen(e),
+            onSecondaryTap: (pos) => _showEntryContextMenu(context, e, pos),
+            onDownload: e.isDir ? null : () => _handleDownloadFile(e),
+            onCopyPath: () => _copyText(e.path, 'Path copied'),
+          );
+        },
+      );
+    }
+
     if (wide) {
       return Column(
         children: [
@@ -563,7 +735,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
           Expanded(
             child: ListView.separated(
               itemCount: filteredEntries.length,
-              separatorBuilder: (_, _) => Divider(height: 1, color: c.border),
+              separatorBuilder: (_, _) => Divider(height: 1, color: c.border.withValues(alpha: 0.6)),
               itemBuilder: (context, i) {
                 final e = filteredEntries[i];
                 final selected = _selectedFile?.path == e.path;
@@ -571,7 +743,10 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
                   entry: e,
                   selected: selected,
                   onTap: () => _onOpen(e),
+                  onSecondaryTap: (pos) => _showEntryContextMenu(context, e, pos),
                   onDownload: e.isDir ? null : () => _handleDownloadFile(e),
+                  onCopyPath: () => _copyText(e.path, 'Path copied'),
+                  onCopyLink: (!e.isDir && files.supportsPrivateLink) ? () => _handleCopyPrivateLink(e) : null,
                 );
               },
             ),
@@ -600,15 +775,59 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
 }
 
 // ----------------------------------------------------------------------------
-// Breadcrumbs bar
+// Navigation & Address Bar
 // ----------------------------------------------------------------------------
-class _BreadcrumbBar extends StatelessWidget {
-  const _BreadcrumbBar({required this.path, required this.rootPath, required this.collapseNarrow, required this.onTapCrumb});
+class _NavButton extends StatelessWidget {
+  const _NavButton({required this.icon, required this.tooltip, this.onPressed});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final enabled = onPressed != null;
+
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(ax.radii.md),
+        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: c.surfaceAlt,
+            borderRadius: BorderRadius.circular(ax.radii.md),
+            border: Border.all(color: c.border),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 18, color: enabled ? c.text : c.textSubtle.withValues(alpha: 0.45)),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddressBar extends StatelessWidget {
+  const _AddressBar({
+    required this.path,
+    required this.rootPath,
+    required this.collapseNarrow,
+    required this.onTapCrumb,
+    this.onCopyPath,
+    this.onRefresh,
+  });
 
   final String path;
   final String rootPath;
   final bool collapseNarrow;
   final void Function(String path) onTapCrumb;
+  final VoidCallback? onCopyPath;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -616,18 +835,59 @@ class _BreadcrumbBar extends StatelessWidget {
     final c = ax.colors;
     final crumbs = buildCrumbs(path, rootPath: rootPath, collapseNarrow: collapseNarrow);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return Container(
+      height: 36,
+      padding: EdgeInsets.symmetric(horizontal: ax.space.sm),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(ax.radii.md),
+        border: Border.all(color: c.border),
+      ),
       child: Row(
         children: [
-          for (var i = 0; i < crumbs.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(Icons.chevron_right_rounded, size: 16, color: c.textMuted),
+          Icon(Icons.folder_special_rounded, size: 16, color: c.accent),
+          SizedBox(width: ax.space.xs),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < crumbs.length; i++) ...[
+                    if (i > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Icon(Icons.chevron_right_rounded, size: 15, color: c.textSubtle),
+                      ),
+                    _CrumbChip(crumb: crumbs[i], onTap: () => onTapCrumb(crumbs[i].path)),
+                  ],
+                ],
               ),
-            _CrumbChip(crumb: crumbs[i], onTap: () => onTapCrumb(crumbs[i].path)),
-          ],
+            ),
+          ),
+          if (onCopyPath != null)
+            Tooltip(
+              message: 'Copy folder path',
+              child: InkWell(
+                onTap: onCopyPath,
+                borderRadius: BorderRadius.circular(ax.radii.sm),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(Icons.content_copy_rounded, size: 14, color: c.textMuted),
+                ),
+              ),
+            ),
+          if (onRefresh != null)
+            Tooltip(
+              message: 'Refresh folder',
+              child: InkWell(
+                onTap: onRefresh,
+                borderRadius: BorderRadius.circular(ax.radii.sm),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(Icons.refresh_rounded, size: 15, color: c.textMuted),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -655,7 +915,7 @@ class _CrumbChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(ax.radii.sm),
         onTap: isLast ? null : onTap,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: ax.space.xs, vertical: ax.space.xs),
+          padding: EdgeInsets.symmetric(horizontal: ax.space.xs, vertical: 4),
           child: Text(
             crumb.label,
             style: ax.typo.mono.copyWith(fontWeight: isLast ? FontWeight.w700 : FontWeight.w500, color: isLast ? c.text : c.accent),
@@ -667,7 +927,106 @@ class _CrumbChip extends StatelessWidget {
 }
 
 // ----------------------------------------------------------------------------
-// Wide Table Header & Row
+// View Mode Toggle & Category Filter Chips
+// ----------------------------------------------------------------------------
+class _ViewModeToggle extends StatelessWidget {
+  const _ViewModeToggle({required this.mode, required this.onChanged});
+
+  final FilesViewMode mode;
+  final ValueChanged<FilesViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+
+    Widget btn(Key key, IconData icon, String tooltip, FilesViewMode target) {
+      final active = mode == target;
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          key: key,
+          onTap: () => onChanged(target),
+          borderRadius: BorderRadius.circular(ax.radii.pill),
+          mouseCursor: SystemMouseCursors.click,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: active ? c.accentWash : Colors.transparent,
+              borderRadius: BorderRadius.circular(ax.radii.pill),
+            ),
+            child: Icon(icon, size: 17, color: active ? c.accent : c.textMuted),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(ax.radii.pill),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          btn(const ValueKey('files-view-list'), Icons.view_list_rounded, 'List view', FilesViewMode.list),
+          btn(const ValueKey('files-view-grid'), Icons.grid_view_rounded, 'Grid view', FilesViewMode.grid),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypeFilterBar extends StatelessWidget {
+  const _TypeFilterBar({required this.selected, required this.onSelected});
+
+  final FilesTypeFilter selected;
+  final ValueChanged<FilesTypeFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final filter in FilesTypeFilter.values) ...[
+            InkWell(
+              onTap: () => onSelected(filter),
+              borderRadius: BorderRadius.circular(ax.radii.pill),
+              mouseCursor: SystemMouseCursors.click,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                padding: EdgeInsets.symmetric(horizontal: ax.space.md, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected == filter ? c.accentWash : c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(ax.radii.pill),
+                  border: Border.all(color: selected == filter ? c.accent.withValues(alpha: 0.5) : c.border),
+                ),
+                child: Text(
+                  filter.label,
+                  style: ax.typo.caption.copyWith(
+                    color: selected == filter ? c.accent : c.textMuted,
+                    fontWeight: selected == filter ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: ax.space.xs),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Wide Table Header, Row & Grid Card
 // ----------------------------------------------------------------------------
 class _WideTableHeader extends StatelessWidget {
   const _WideTableHeader({required this.currentSort, required this.onSortChanged});
@@ -695,7 +1054,7 @@ class _WideTableHeader extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 110,
+            width: 90,
             child: _HeaderColumn(
               title: 'Size',
               alignment: Alignment.centerRight,
@@ -704,7 +1063,7 @@ class _WideTableHeader extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 150,
+            width: 126,
             child: _HeaderColumn(
               title: 'Modified',
               alignment: Alignment.centerRight,
@@ -712,7 +1071,7 @@ class _WideTableHeader extends StatelessWidget {
               onTap: () => onSortChanged(FilesSortChoice.newest),
             ),
           ),
-          const SizedBox(width: 40), // Download column spacer
+          const SizedBox(width: 64), // Actions column spacer
         ],
       ),
     );
@@ -740,9 +1099,12 @@ class _HeaderColumn extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
-              style: ax.typo.label.copyWith(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? c.text : c.textMuted),
+            Flexible(
+              child: Text(
+                title,
+                overflow: TextOverflow.ellipsis,
+                style: ax.typo.label.copyWith(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? c.text : c.textMuted),
+              ),
             ),
             if (active) ...[const SizedBox(width: 4), Icon(Icons.arrow_downward_rounded, size: 14, color: c.accent)],
           ],
@@ -752,97 +1114,301 @@ class _HeaderColumn extends StatelessWidget {
   }
 }
 
-class _WideTableRow extends StatelessWidget {
-  const _WideTableRow({required this.entry, required this.selected, required this.onTap, this.onDownload});
+class _WideTableRow extends StatefulWidget {
+  const _WideTableRow({
+    required this.entry,
+    required this.selected,
+    required this.onTap,
+    this.onSecondaryTap,
+    this.onDownload,
+    this.onCopyPath,
+    this.onCopyLink,
+  });
 
   final FileEntryModel entry;
   final bool selected;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTap;
   final VoidCallback? onDownload;
+  final VoidCallback? onCopyPath;
+  final VoidCallback? onCopyLink;
+
+  @override
+  State<_WideTableRow> createState() => _WideTableRowState();
+}
+
+class _WideTableRowState extends State<_WideTableRow> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
+    final entry = widget.entry;
     final icon = fileIconFor(entry);
+    final (fgColor, bgColor) = fileTypeColors(entry, c);
     final isHidden = entry.name.startsWith('.');
     final formattedDate = formatFileDate(entry.mtime);
 
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: onTap,
-      child: Container(
-        height: 40,
-        padding: EdgeInsets.symmetric(horizontal: ax.space.lg),
-        color: selected ? c.accentWash : null,
-        child: Row(
-          children: [
-            // Tile icon
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: entry.isDir ? c.accentWash : c.surfaceHigh,
-                borderRadius: BorderRadius.circular(ax.radii.sm),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onSecondaryTapUp: widget.onSecondaryTap != null ? (d) => widget.onSecondaryTap!(d.globalPosition) : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 46,
+          padding: EdgeInsets.symmetric(horizontal: ax.space.lg),
+          decoration: BoxDecoration(
+            color: widget.selected ? c.accentWash : (_hovered ? c.surfaceHigh.withValues(alpha: 0.45) : Colors.transparent),
+            border: widget.selected ? Border(left: BorderSide(color: c.accent, width: 3)) : null,
+          ),
+          child: Row(
+            children: [
+              // Semantic icon badge
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(ax.radii.sm)),
+                child: Icon(icon, size: 16, color: fgColor),
               ),
-              child: Icon(icon, size: 16, color: entry.isDir ? c.accent : c.textMuted),
-            ),
-            SizedBox(width: ax.space.md),
+              SizedBox(width: ax.space.md),
 
-            // Name
-            Expanded(
-              child: Text(
-                entry.name,
-                overflow: TextOverflow.ellipsis,
-                style: ax.typo.body.copyWith(fontWeight: FontWeight.w500, color: isHidden ? c.textMuted : c.text),
-              ),
-            ),
-
-            // Size (folders show "—")
-            SizedBox(
-              width: 110,
-              child: Text(
-                entry.isDir ? '—' : entry.size,
-                textAlign: TextAlign.end,
-                style: ax.typo.mono.copyWith(color: c.textMuted),
-              ),
-            ),
-
-            // Modified
-            SizedBox(
-              width: 150,
-              child: Text(
-                formattedDate.isEmpty ? '—' : formattedDate,
-                textAlign: TextAlign.end,
-                style: ax.typo.mono.copyWith(color: c.textMuted),
-              ),
-            ),
-
-            // Download action
-            SizedBox(
-              width: 40,
-              child: entry.isDir || onDownload == null
-                  ? const SizedBox.shrink()
-                  : Align(
-                      alignment: Alignment.centerRight,
-                      child: Tooltip(
-                        message: 'Download ${entry.name}',
-                        child: InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          borderRadius: BorderRadius.circular(ax.radii.sm),
-                          onTap: onDownload,
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            alignment: Alignment.center,
-                            child: Icon(Icons.download_rounded, size: 18, color: c.textMuted),
-                          ),
-                        ),
+              // Name + extension pill on hover
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        entry.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: ax.typo.body.copyWith(fontWeight: FontWeight.w500, color: isHidden ? c.textMuted : c.text),
                       ),
                     ),
-            ),
-          ],
+                    if (_hovered || widget.selected) ...[
+                      SizedBox(width: ax.space.sm),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(ax.radii.sm)),
+                        child: Text(
+                          fileExtensionLabel(entry),
+                          style: ax.typo.caption.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: fgColor),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              // Size (folders show "—")
+              SizedBox(
+                width: 90,
+                child: Text(
+                  entry.isDir ? '—' : entry.size,
+                  textAlign: TextAlign.end,
+                  style: ax.typo.mono.copyWith(color: c.textMuted),
+                ),
+              ),
+
+              // Modified
+              SizedBox(
+                width: 126,
+                child: Text(
+                  formattedDate.isEmpty ? '—' : formattedDate,
+                  textAlign: TextAlign.end,
+                  style: ax.typo.mono.copyWith(color: c.textMuted),
+                ),
+              ),
+
+              // Quick actions
+              SizedBox(
+                width: 64,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (_hovered && widget.onCopyPath != null)
+                      _RowActionIcon(icon: Icons.content_copy_rounded, tooltip: 'Copy path', onTap: widget.onCopyPath!),
+                    if (_hovered && widget.onCopyLink != null)
+                      _RowActionIcon(icon: Icons.link_rounded, tooltip: 'Copy private link', onTap: widget.onCopyLink!),
+                    if (!entry.isDir && widget.onDownload != null)
+                      _RowActionIcon(icon: Icons.download_rounded, tooltip: 'Download ${entry.name}', onTap: widget.onDownload!),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _RowActionIcon extends StatelessWidget {
+  const _RowActionIcon({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(ax.radii.sm),
+        onTap: onTap,
+        child: SizedBox(width: 24, height: 24, child: Icon(icon, size: 16, color: c.textMuted)),
+      ),
+    );
+  }
+}
+
+class _GridFileCard extends StatefulWidget {
+  const _GridFileCard({
+    required this.entry,
+    required this.selected,
+    required this.onTap,
+    this.onSecondaryTap,
+    this.onDownload,
+    this.onCopyPath,
+  });
+
+  final FileEntryModel entry;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTap;
+  final VoidCallback? onDownload;
+  final VoidCallback? onCopyPath;
+
+  @override
+  State<_GridFileCard> createState() => _GridFileCardState();
+}
+
+class _GridFileCardState extends State<_GridFileCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final entry = widget.entry;
+    final icon = fileIconFor(entry);
+    final (fgColor, bgColor) = fileTypeColors(entry, c);
+    final isHidden = entry.name.startsWith('.');
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onSecondaryTapUp: widget.onSecondaryTap != null ? (d) => widget.onSecondaryTap!(d.globalPosition) : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: EdgeInsets.all(ax.space.md),
+          decoration: BoxDecoration(
+            color: widget.selected ? c.accentWash : (_hovered ? c.surfaceHigh.withValues(alpha: 0.6) : c.surfaceAlt),
+            borderRadius: BorderRadius.circular(ax.radii.md),
+            border: Border.all(color: widget.selected ? c.accent : (_hovered ? c.outline : c.border), width: widget.selected ? 1.5 : 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(ax.radii.md)),
+                    child: Icon(icon, size: 22, color: fgColor),
+                  ),
+                  const Spacer(),
+                  if (_hovered && widget.onDownload != null)
+                    _RowActionIcon(icon: Icons.download_rounded, tooltip: 'Download ${entry.name}', onTap: widget.onDownload!)
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(ax.radii.sm)),
+                      child: Text(
+                        fileExtensionLabel(entry),
+                        style: ax.typo.caption.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: fgColor),
+                      ),
+                    ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                entry.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: ax.typo.body.copyWith(fontWeight: FontWeight.w600, color: isHidden ? c.textMuted : c.text),
+              ),
+              SizedBox(height: ax.space.xs),
+              Text(
+                entrySubtitle(entry),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ax.typo.caption.copyWith(color: c.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilesStatusFooter extends StatelessWidget {
+  const _FilesStatusFooter({required this.entries, required this.hiddenCount, this.selected});
+
+  final List<FileEntryModel> entries;
+  final int hiddenCount;
+  final FileEntryModel? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final folderCount = entries.where((e) => e.isDir).length;
+    final fileCount = entries.length - folderCount;
+    final totalBytes = entries.where((e) => !e.isDir).fold<int>(0, (sum, e) => sum + e.sizeBytes);
+
+    return Container(
+      height: 32,
+      padding: EdgeInsets.symmetric(horizontal: ax.space.lg),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$folderCount ${folderCount == 1 ? 'folder' : 'folders'}, $fileCount ${fileCount == 1 ? 'file' : 'files'}${hiddenCount > 0 ? ' · $hiddenCount hidden' : ''}',
+              overflow: TextOverflow.ellipsis,
+              style: ax.typo.caption.copyWith(color: c.textMuted),
+            ),
+          ),
+          SizedBox(width: ax.space.sm),
+          if (selected != null) ...[
+            Flexible(
+              child: Text(
+                'Selected: ${selected!.name}',
+                overflow: TextOverflow.ellipsis,
+                style: ax.typo.caption.copyWith(color: c.accent, fontWeight: FontWeight.w600),
+              ),
+            ),
+            SizedBox(width: ax.space.md),
+          ],
+          Text('Total: ${formatBytes(totalBytes)}', style: ax.typo.mono.copyWith(fontSize: 11, color: c.textMuted)),
+        ],
       ),
     );
   }
@@ -864,6 +1430,7 @@ class _NarrowTableRow extends StatelessWidget {
     final ax = context.ax;
     final c = ax.colors;
     final icon = fileIconFor(entry);
+    final (fgColor, bgColor) = fileTypeColors(entry, c);
     final isHidden = entry.name.startsWith('.');
     final subtitle = entrySubtitle(entry);
 
@@ -871,7 +1438,7 @@ class _NarrowTableRow extends StatelessWidget {
       mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       child: Container(
-        height: 48,
+        height: 54,
         padding: EdgeInsets.symmetric(horizontal: ax.space.md),
         color: selected ? c.accentWash : null,
         child: Row(
@@ -879,11 +1446,8 @@ class _NarrowTableRow extends StatelessWidget {
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(
-                color: entry.isDir ? c.accentWash : c.surfaceHigh,
-                borderRadius: BorderRadius.circular(ax.radii.sm),
-              ),
-              child: Icon(icon, size: 18, color: entry.isDir ? c.accent : c.textMuted),
+              decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(ax.radii.sm)),
+              child: Icon(icon, size: 18, color: fgColor),
             ),
             SizedBox(width: ax.space.md),
             Expanded(

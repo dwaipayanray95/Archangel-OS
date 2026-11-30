@@ -25,9 +25,12 @@ import '../theme.dart';
 import 'desktop_customize.dart';
 import 'desktop_prefs.dart';
 import 'destinations.dart';
+import 'dock_tree.dart';
 import 'server_switcher.dart';
 import 'status_strip.dart';
 import 'terminal_focus_marker.dart';
+
+export 'dock_tree.dart' show DockLeaf, DockNode, DockSide, DockSplit, DockSplitter, DockTarget;
 
 /// Height of Desktop mode's top bar.
 const double kDeskTopBarHeight = 42;
@@ -42,19 +45,37 @@ const double kDeskSnapEdge = 10;
 /// Corner zone along the edge for snapping into quadrant corners.
 const double kDeskSnapCorner = 24;
 
-/// The pointer must stay in a snap zone this long before the ghost preview
-/// shows and a release snaps. Quick flicks across an edge never snap.
+/// The pointer must stay in an edge snap zone this long before the ghost
+/// preview shows and a release snaps. Quick flicks across an edge never snap.
 const Duration kDeskSnapDwell = Duration(milliseconds: 300);
 
-/// Dragging a snapped window further than this pulls it out and restores its
-/// floating size.
+/// Snappy dwell for window-to-window auto-docking so dragging onto another
+/// window's edge feels immediate and fluid without flickering on fast passes.
+const Duration kDeskDockDwell = Duration(milliseconds: 120);
+
+/// Dragging a snapped or docked window further than this pulls it out and
+/// restores its floating size.
 const double kDeskUnsnapDistance = 16;
 
 /// Margin and spacing gap between arranged windows and the desktop edges.
 const double kDeskWindowGap = 4.0;
 
 /// Where a dragged window will land when let go.
-enum DeskSnap { none, maximize, left, right, topLeft, topRight, bottomLeft, bottomRight, thirdLeft, thirdCenter, thirdRight }
+enum DeskSnap {
+  none,
+  maximize,
+  left,
+  right,
+  bottom,
+  topLeft,
+  topRight,
+  bottomLeft,
+  bottomRight,
+  thirdLeft,
+  thirdCenter,
+  thirdRight,
+  docked,
+}
 
 /// Smallest a window may be resized to.
 const Size kDeskMinWindow = Size(340, 260);
@@ -92,6 +113,15 @@ class DesktopWindows extends ChangeNotifier {
 
   /// What the pointer is in the zone of, waiting out [kDeskSnapDwell].
   DeskSnap _pendingSnap = DeskSnap.none;
+
+  /// Hierarchical docking tree for tiled/docked windows.
+  DockNode? _dockRoot;
+
+  /// Active and pending window-to-window dock target while dragging.
+  DockTarget? _dockTarget;
+  DockTarget? _pendingDock;
+  AxSection? _draggingSection;
+
   Timer? _dwell;
 
   /// Distance dragged since the title-bar drag began (for pulling out).
@@ -116,10 +146,19 @@ class DesktopWindows extends ChangeNotifier {
     _dwell = null;
     _pendingSnap = DeskSnap.none;
     _snap = DeskSnap.none;
+    _pendingDock = null;
+    _dockTarget = null;
   }
 
   /// The usable area for windows (below the top bar, above the dock).
   Size area = const Size(1200, 700);
+
+  Rect get _dockBounds => Rect.fromLTWH(
+    kDeskWindowGap,
+    kDeskWindowGap,
+    math.max(0.0, area.width - kDeskWindowGap * 2),
+    math.max(0.0, area.height - kDeskWindowGap * 2),
+  );
 
   List<DeskWindow> get windows => List.unmodifiable(_windows);
 
@@ -128,12 +167,56 @@ class DesktopWindows extends ChangeNotifier {
 
   bool get launcherOpen => _launcherOpen;
 
+  /// The current hierarchical dock tree, or null when no windows are docked.
+  DockNode? get dockRoot => _dockRoot;
+
+  /// Whether [s] is currently docked in the hierarchical layout tree.
+  bool isDocked(AxSection s) => _dockRoot?.contains(s) ?? false;
+
+  /// Interactive splitters between docked panes.
+  List<DockSplitter> get dockSplitters {
+    if (_dockRoot == null) return const [];
+    final out = <DockSplitter>[];
+    _dockRoot!.collectSplitters(_dockBounds, kDeskWindowGap, out);
+    return out;
+  }
+
+  /// Active window-to-window dock target while dragging, if any.
+  DockTarget? get dockTarget => _dockTarget;
+
   /// The snap a window drag would make if let go right now (only set once
   /// the pointer has dwelled in a zone).
   DeskSnap get snap => _snap;
 
-  /// The outline shown while dragging toward an edge, or null.
-  Rect? get snapPreview => snapRect(_snap);
+  /// The outline shown while dragging toward an edge or docked window, or null.
+  Rect? get snapPreview {
+    if (_dockTarget != null && _draggingSection != null) {
+      final previewTree = dockIntoNode(
+        cloneDockTree(_dockRoot),
+        source: _draggingSection!,
+        target: _dockTarget!.target,
+        side: _dockTarget!.side,
+      );
+      final rects = <AxSection, Rect>{};
+      previewTree.layout(_dockBounds, kDeskWindowGap, rects);
+      return rects[_draggingSection!];
+    }
+    if (_snap != DeskSnap.none && _dockRoot != null && _draggingSection != null) {
+      final rootSide = switch (_snap) {
+        DeskSnap.left => DockSide.left,
+        DeskSnap.right => DockSide.right,
+        DeskSnap.bottom => DockSide.bottom,
+        _ => null,
+      };
+      if (rootSide != null) {
+        final previewTree = dockAtRoot(cloneDockTree(_dockRoot), source: _draggingSection!, side: rootSide);
+        final rects = <AxSection, Rect>{};
+        previewTree.layout(_dockBounds, kDeskWindowGap, rects);
+        return rects[_draggingSection!];
+      }
+    }
+    return snapRect(_snap);
+  }
 
   static bool get _systemAltPressed {
     try {
@@ -153,6 +236,7 @@ class DesktopWindows extends ChangeNotifier {
       DeskSnap.none => null,
       DeskSnap.left => Rect.fromLTWH(g, g, half, area.height - g * 2),
       DeskSnap.right => Rect.fromLTWH(g * 2 + half, g, half, area.height - g * 2),
+      DeskSnap.bottom => Rect.fromLTWH(g, g * 2 + halfH, area.width - g * 2, halfH),
       DeskSnap.maximize => Rect.fromLTWH(g, g, area.width - g * 2, area.height - g * 2),
       DeskSnap.topLeft => Rect.fromLTWH(g, g, half, halfH),
       DeskSnap.topRight => Rect.fromLTWH(g * 2 + half, g, half, halfH),
@@ -161,6 +245,7 @@ class DesktopWindows extends ChangeNotifier {
       DeskSnap.thirdLeft => Rect.fromLTWH(g, g, third, area.height - g * 2),
       DeskSnap.thirdCenter => Rect.fromLTWH(g * 2 + third, g, third, area.height - g * 2),
       DeskSnap.thirdRight => Rect.fromLTWH(g * 3 + third * 2, g, third, area.height - g * 2),
+      DeskSnap.docked => null,
     };
   }
 
@@ -227,6 +312,37 @@ class DesktopWindows extends ChangeNotifier {
     if (nearRight) return DeskSnap.right;
 
     return DeskSnap.none;
+  }
+
+  /// Finds whether [pointer] is hovering in an edge-docking zone of another
+  /// visible window (front-to-back). Returns null if [pointer] is in the
+  /// center of a window or over empty desktop.
+  DockTarget? dockTargetAt(AxSection moving, Offset pointer) {
+    for (final w in stacked.reversed) {
+      if (w.section == moving || w.minimized) continue;
+      final r = w.rect;
+      if (!r.contains(pointer)) continue;
+
+      final zoneW = math.max(36.0, math.min(r.width * 0.28, 120.0));
+      final zoneH = math.max(36.0, math.min(r.height * 0.28, 100.0));
+
+      final dLeft = pointer.dx - r.left;
+      final dRight = r.right - pointer.dx;
+      final dTop = pointer.dy - r.top;
+      final dBottom = r.bottom - pointer.dy;
+
+      final candidates = <(DockSide, double)>[
+        if (dLeft <= zoneW) (DockSide.left, dLeft / zoneW),
+        if (dRight <= zoneW) (DockSide.right, dRight / zoneW),
+        if (dTop <= zoneH) (DockSide.top, dTop / zoneH),
+        if (dBottom <= zoneH) (DockSide.bottom, dBottom / zoneH),
+      ];
+
+      if (candidates.isEmpty) return null;
+      candidates.sort((a, b) => a.$2.compareTo(b.$2));
+      return DockTarget(target: w.section, side: candidates.first.$1);
+    }
+    return null;
   }
 
   bool get isEmpty => _windows.isEmpty;
@@ -312,14 +428,80 @@ class DesktopWindows extends ChangeNotifier {
     return true;
   }
 
+  void _layoutDock() {
+    if (_dockRoot == null) return;
+    final rects = <AxSection, Rect>{};
+    _dockRoot!.layout(_dockBounds, kDeskWindowGap, rects);
+    for (final entry in rects.entries) {
+      final w = windowFor(entry.key);
+      if (w == null) continue;
+      w.restoreRect ??= w.rect;
+      w.minimized = false;
+      if (w.snapped == DeskSnap.none) w.snapped = DeskSnap.docked;
+      w.rect = entry.value;
+    }
+  }
+
+  void _removeFromDock(AxSection s) {
+    if (_dockRoot == null || !_dockRoot!.contains(s)) return;
+    _dockRoot = removeFromDockTree(_dockRoot, s);
+    _layoutDock();
+  }
+
+  /// Docks [source] next to [target] on [side] in the hierarchical dock tree.
+  void dockWindow(AxSection source, {required AxSection target, required DockSide side}) {
+    final sw = windowFor(source);
+    final tw = windowFor(target);
+    if (sw == null || tw == null || source == target) return;
+    sw.isDragging = false;
+    sw.restoreRect ??= sw.rect;
+    tw.restoreRect ??= tw.rect;
+    _dockRoot = dockIntoNode(_dockRoot, source: source, target: target, side: side);
+    sw.snapped = DeskSnap.docked;
+    tw.snapped = DeskSnap.docked;
+    _layoutDock();
+    sw.z = ++_z;
+    notifyListeners();
+  }
+
+  /// Docks [source] along the outer [side] of the desktop dock tree.
+  void dockWindowAtEdge(AxSection source, DockSide side) {
+    final sw = windowFor(source);
+    if (sw == null) return;
+    sw.isDragging = false;
+    sw.restoreRect ??= sw.rect;
+    _dockRoot = dockAtRoot(_dockRoot, source: source, side: side);
+    sw.snapped = switch (side) {
+      DockSide.left => DeskSnap.left,
+      DockSide.right => DeskSnap.right,
+      _ => DeskSnap.docked,
+    };
+    _layoutDock();
+    sw.z = ++_z;
+    notifyListeners();
+  }
+
+  /// Resizes a [DockSplit] divider by [delta] within [parentBounds].
+  void resizeSplit(DockSplit node, Offset delta, Rect parentBounds) {
+    final total = node.axis == Axis.horizontal ? parentBounds.width : parentBounds.height;
+    final available = total - kDeskWindowGap;
+    if (available <= 0) return;
+    final d = node.axis == Axis.horizontal ? delta.dx : delta.dy;
+    node.ratio = (node.ratio + d / available).clamp(kDockMinRatio, kDockMaxRatio);
+    _layoutDock();
+    notifyListeners();
+  }
+
   void minimize(AxSection s) {
     final w = windowFor(s);
     if (w == null) return;
+    _removeFromDock(s);
     w.minimized = true;
     notifyListeners();
   }
 
   void close(AxSection s) {
+    _removeFromDock(s);
     _windows.removeWhere((w) => w.section == s);
     notifyListeners();
   }
@@ -329,10 +511,12 @@ class DesktopWindows extends ChangeNotifier {
     if (w == null) return;
     w.isDragging = false;
     if (w.maximized) {
+      _removeFromDock(s);
       w.rect = _clamp(w.restoreRect ?? Rect.fromLTWH(60, 20, math.min(820, area.width - 120), math.min(580, area.height - 40)));
       w.restoreRect = null;
       w.snapped = DeskSnap.none;
     } else {
+      _removeFromDock(s);
       w.restoreRect = w.rect;
       w.snapped = DeskSnap.maximize;
       w.rect = snapRect(DeskSnap.maximize)!;
@@ -347,6 +531,7 @@ class DesktopWindows extends ChangeNotifier {
     if (w == null) return;
     w.isDragging = false;
     if (snap == DeskSnap.none) {
+      _removeFromDock(s);
       if (w.restoreRect != null) {
         w.rect = _clamp(w.restoreRect!);
         w.restoreRect = null;
@@ -355,8 +540,13 @@ class DesktopWindows extends ChangeNotifier {
       }
       return;
     }
+    if (snap == DeskSnap.left || snap == DeskSnap.right) {
+      dockWindowAtEdge(s, snap == DeskSnap.left ? DockSide.left : DockSide.right);
+      return;
+    }
     final target = snapRect(snap);
     if (target != null) {
+      _removeFromDock(s);
       w.restoreRect ??= w.rect;
       w.snapped = snap;
       w.rect = target;
@@ -372,6 +562,7 @@ class DesktopWindows extends ChangeNotifier {
     if (w == null) return;
     w.isDragging = false;
     if (w.snapped != DeskSnap.none || w.restoreRect != null) {
+      _removeFromDock(s);
       w.rect = _clamp(w.restoreRect ?? Rect.fromLTWH(60, 20, math.min(820, area.width - 120), math.min(580, area.height - 40)));
       w.restoreRect = null;
       w.snapped = DeskSnap.none;
@@ -386,6 +577,7 @@ class DesktopWindows extends ChangeNotifier {
     final w = windowFor(s);
     if (w == null) return;
     w.isDragging = true;
+    _draggingSection = s;
     _pulled = Offset.zero;
     _needZoneExit = false;
     _clearDwell();
@@ -393,21 +585,24 @@ class DesktopWindows extends ChangeNotifier {
   }
 
   /// Moves [s] by [delta] (a title-bar drag). [pointer] (window-area
-  /// coordinates) drives edge snapping: the pointer must dwell in an edge or
-  /// corner zone for [kDeskSnapDwell] before the preview shows; [endMove]
-  /// then snaps. A snapped window stays put until pulled [kDeskUnsnapDistance].
+  /// coordinates) drives edge snapping and window-to-window auto-docking:
+  /// the pointer must dwell in a zone before the preview shows; [endMove]
+  /// then snaps/docks. A snapped or docked window stays put until pulled
+  /// [kDeskUnsnapDistance].
   void move(AxSection s, Offset delta, {Offset? pointer, bool? altPressed}) {
     final w = windowFor(s);
     if (w == null) return;
     w.isDragging = true;
+    _draggingSection = s;
     _pulled += delta;
     if (w.maximized) {
       if (_pulled.distance <= kDeskUnsnapDistance) {
         notifyListeners();
         return;
       }
-      // Pulled out: back to the floating size under the pointer, and no
-      // re-snap until the pointer has left the zones.
+      // Pulled out: undock if docked, back to the floating size under the
+      // pointer, and no re-snap until the pointer has left the zones.
+      _removeFromDock(s);
       final restore = w.restoreRect!;
       w.restoreRect = null;
       w.snapped = DeskSnap.none;
@@ -416,38 +611,83 @@ class DesktopWindows extends ChangeNotifier {
       w.rect = _clamp(Rect.fromLTWH(x, w.rect.top, restore.width, restore.height));
     }
     w.rect = _clamp(w.rect.shift(delta));
-    _trackZone(pointer, altPressed);
+    _trackZone(s, pointer, altPressed);
     notifyListeners();
   }
 
-  void _trackZone(Offset? pointer, bool? altPressed) {
-    final zone = (!snapEnabled || pointer == null) ? DeskSnap.none : snapAt(pointer, altPressed: altPressed);
-    if (zone == DeskSnap.none) _needZoneExit = false;
-    if (_needZoneExit || zone == _pendingSnap) return;
+  void _trackZone(AxSection moving, Offset? pointer, bool? altPressed) {
+    final alt = altPressed ?? _systemAltPressed;
+    var edgeZone = (!snapEnabled || pointer == null) ? DeskSnap.none : snapAt(pointer, altPressed: alt);
+    if (_dockRoot != null &&
+        !alt &&
+        (edgeZone == DeskSnap.thirdLeft || edgeZone == DeskSnap.thirdCenter || edgeZone == DeskSnap.thirdRight)) {
+      edgeZone = DeskSnap.bottom;
+    }
+    final dockCandidate = (!snapEnabled || pointer == null || edgeZone != DeskSnap.none) ? null : dockTargetAt(moving, pointer);
+
+    if (edgeZone == DeskSnap.none && dockCandidate == null) {
+      _needZoneExit = false;
+    }
+    if (_needZoneExit) return;
+
+    if (edgeZone != DeskSnap.none) {
+      if (edgeZone == _pendingSnap && _pendingDock == null) return;
+      _clearDwell();
+      _pendingSnap = edgeZone;
+      _dwell = Timer(kDeskSnapDwell, () {
+        _dwell = null;
+        _snap = _pendingSnap;
+        notifyListeners();
+      });
+      return;
+    }
+
+    if (dockCandidate != null) {
+      if (dockCandidate == _pendingDock && _pendingSnap == DeskSnap.none) return;
+      _clearDwell();
+      _pendingDock = dockCandidate;
+      _dwell = Timer(kDeskDockDwell, () {
+        _dwell = null;
+        _dockTarget = _pendingDock;
+        notifyListeners();
+      });
+      return;
+    }
+
     _clearDwell();
-    if (zone == DeskSnap.none) return;
-    _pendingSnap = zone;
-    _dwell = Timer(kDeskSnapDwell, () {
-      _dwell = null;
-      _snap = _pendingSnap;
-      notifyListeners();
-    });
   }
 
-  /// Ends a title-bar drag. Snaps [s] only if the pointer had dwelled in a
-  /// zone; otherwise (released outside, or moved out first) nothing happens.
+  /// Ends a title-bar drag. Snaps or docks [s] only if the pointer had dwelled
+  /// in a zone; otherwise (released outside, or moved out first) nothing happens.
   void endMove(AxSection s) {
     final w = windowFor(s);
+    final pendingDock = _dockTarget;
+    final pendingSnap = _snap;
     if (w != null) {
       w.isDragging = false;
-      final target = snapRect(_snap);
-      if (target != null && snapEnabled) {
-        w.restoreRect = w.rect;
-        w.snapped = _snap;
-        w.rect = target;
+      if (pendingDock != null && snapEnabled) {
+        dockWindow(s, target: pendingDock.target, side: pendingDock.side);
+      } else if (pendingSnap != DeskSnap.none && snapEnabled) {
+        if (pendingSnap == DeskSnap.left || pendingSnap == DeskSnap.right || (_dockRoot != null && pendingSnap == DeskSnap.bottom)) {
+          final side = switch (pendingSnap) {
+            DeskSnap.left => DockSide.left,
+            DeskSnap.right => DockSide.right,
+            _ => DockSide.bottom,
+          };
+          dockWindowAtEdge(s, side);
+        } else {
+          final target = snapRect(pendingSnap);
+          if (target != null) {
+            _removeFromDock(s);
+            w.restoreRect = w.rect;
+            w.snapped = pendingSnap;
+            w.rect = target;
+          }
+        }
       }
     }
     _clearDwell();
+    _draggingSection = null;
     _pulled = Offset.zero;
     _needZoneExit = false;
     notifyListeners();
@@ -455,6 +695,7 @@ class DesktopWindows extends ChangeNotifier {
 
   /// "Tidy up windows": lays the windows on screen out in a neat grid.
   void tidy() {
+    _dockRoot = null;
     final shown = stacked.where((w) => !w.minimized).toList()..sort((a, b) => a.section.index.compareTo(b.section.index));
     if (shown.isEmpty) return;
     const g = kDeskWindowGap;
@@ -491,8 +732,10 @@ class DesktopWindows extends ChangeNotifier {
   void resize(AxSection s, Offset delta) {
     final w = windowFor(s);
     if (w == null) return;
+    _removeFromDock(s);
     w.isDragging = true;
     w.restoreRect = null;
+    w.snapped = DeskSnap.none;
     final r = w.rect;
     w.rect = Rect.fromLTWH(
       r.left,
@@ -507,7 +750,11 @@ class DesktopWindows extends ChangeNotifier {
   void fitTo(Size newArea) {
     if (newArea == area) return;
     area = newArea;
+    if (_dockRoot != null) {
+      _layoutDock();
+    }
     for (final w in _windows) {
+      if (isDocked(w.section)) continue;
       if (w.maximized) {
         w.rect = snapRect(w.snapped) ?? _clamp(w.rect);
       } else {
@@ -786,20 +1033,6 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                         Positioned.fill(
                           child: IgnorePointer(child: _EmptyDesk(hasWindows: widget.windows.visible.isNotEmpty)),
                         ),
-                        if (ghost != null)
-                          Positioned.fromRect(
-                            key: const ValueKey('snap-preview'),
-                            rect: ghost,
-                            child: IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: ax.colors.accent.withValues(alpha: 0.12),
-                                  border: Border.all(color: ax.colors.accent.withValues(alpha: 0.6), width: 1.5),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                            ),
-                          ),
                         for (final w in widget.windows.stacked)
                           w.minimized
                               // Minimized windows stay mounted (offstage) so a
@@ -827,6 +1060,34 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                                     child: widget.buildContent(w.section),
                                   ),
                                 ),
+                        for (final splitter in widget.windows.dockSplitters)
+                          Positioned.fromRect(
+                            rect: splitter.hitRect,
+                            child: _DockSplitterHandle(
+                              splitter: splitter,
+                              onDrag: (delta) => widget.windows.resizeSplit(splitter.node, delta, splitter.parentBounds),
+                            ),
+                          ),
+                        if (ghost != null)
+                          AnimatedPositioned(
+                            key: const ValueKey('snap-preview'),
+                            duration: const Duration(milliseconds: 140),
+                            curve: Curves.easeOutCubic,
+                            left: ghost.left,
+                            top: ghost.top,
+                            width: ghost.width,
+                            height: ghost.height,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ax.colors.accent.withValues(alpha: 0.14),
+                                  border: Border.all(color: ax.colors.accent.withValues(alpha: 0.72), width: 1.5),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [BoxShadow(color: ax.colors.accent.withValues(alpha: 0.18), blurRadius: 18, spreadRadius: 1)],
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     );
                   },
@@ -1748,6 +2009,51 @@ class _Window extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockSplitterHandle extends StatefulWidget {
+  const _DockSplitterHandle({required this.splitter, required this.onDrag});
+
+  final DockSplitter splitter;
+  final ValueChanged<Offset> onDrag;
+
+  @override
+  State<_DockSplitterHandle> createState() => _DockSplitterHandleState();
+}
+
+class _DockSplitterHandleState extends State<_DockSplitterHandle> {
+  bool _hovered = false;
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ax.colors;
+    final active = _hovered || _dragging;
+    final isHorizontal = widget.splitter.axis == Axis.horizontal;
+    return MouseRegion(
+      cursor: isHorizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (_) => setState(() => _dragging = true),
+        onPanUpdate: (d) => widget.onDrag(d.delta),
+        onPanEnd: (_) => setState(() => _dragging = false),
+        onPanCancel: () => setState(() => _dragging = false),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: isHorizontal ? (active ? 3 : 0) : (active ? 44 : 0),
+            height: isHorizontal ? (active ? 44 : 0) : (active ? 3 : 0),
+            decoration: BoxDecoration(
+              color: active ? c.accent.withValues(alpha: _dragging ? 0.9 : 0.6) : Colors.transparent,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/file_entry.dart';
+import '../../theme.dart';
 
 const kFilesSortKey = 'files_sort';
 
@@ -294,4 +295,108 @@ String parentBaseNameOf(String filePath, {String? rootPath}) {
   final clean = p.replaceFirst(RegExp(r'/+$'), '');
   final lastSlash = clean.lastIndexOf('/');
   return lastSlash >= 0 ? clean.substring(lastSlash + 1) : p;
+}
+
+/// View mode for the Files workspace.
+enum FilesViewMode { list, grid }
+
+/// Quick category filter chips for the Files workspace.
+enum FilesTypeFilter {
+  all('All'),
+  folders('Folders'),
+  images('Images'),
+  code('Code & Text'),
+  archives('Archives');
+
+  const FilesTypeFilter(this.label);
+  final String label;
+}
+
+const _kArchiveExts = {'.zip', '.tar', '.gz', '.tgz', '.rar', '.7z', '.bz2', '.xz'};
+const _kCodeExts = {
+  '.txt',
+  '.md',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.dart',
+  '.go',
+  '.html',
+  '.css',
+  '.js',
+  '.ts',
+  '.tsx',
+  '.jsx',
+  '.py',
+  '.rs',
+  '.c',
+  '.cpp',
+  '.h',
+  '.sql',
+  '.env',
+  '.xml',
+  '.toml',
+  '.log',
+};
+
+bool isArchiveFile(FileEntryModel e) {
+  if (e.isDir) return false;
+  final name = e.name.toLowerCase();
+  return _kArchiveExts.any(name.endsWith);
+}
+
+bool isCodeOrTextFile(FileEntryModel e) {
+  if (e.isDir) return false;
+  if (e.kind == 'log') return true;
+  final name = e.name.toLowerCase();
+  return _kCodeExts.any(name.endsWith);
+}
+
+bool matchesTypeFilter(FileEntryModel e, FilesTypeFilter filter) {
+  return switch (filter) {
+    FilesTypeFilter.all => true,
+    FilesTypeFilter.folders => e.isDir,
+    FilesTypeFilter.images => isImageFile(e),
+    FilesTypeFilter.code => isCodeOrTextFile(e),
+    FilesTypeFilter.archives => isArchiveFile(e),
+  };
+}
+
+/// Short uppercase badge label for a file entry (e.g. 'FOLDER', 'PNG', 'JSON').
+String fileExtensionLabel(FileEntryModel e) {
+  if (e.isDir) return 'FOLDER';
+  if (e.kind == 'symlink') return 'LINK';
+  final name = e.name;
+  final dot = name.lastIndexOf('.');
+  if (dot > 0 && dot < name.length - 1) {
+    final ext = name.substring(dot + 1).toUpperCase();
+    return ext.length <= 5 ? ext : ext.substring(0, 5);
+  }
+  return 'FILE';
+}
+
+/// Semantic foreground and background wash colors for [e] from [AxPalette].
+(Color, Color) fileTypeColors(FileEntryModel e, AxPalette c) {
+  if (e.isDir) return (c.accent, c.accentWash);
+  if (isImageFile(e)) return (c.info, c.infoWash);
+  if (isArchiveFile(e) || e.kind == 'log') return (c.warning, c.warningWash);
+  if (isCodeOrTextFile(e)) return (c.success, c.successWash);
+  return (c.textMuted, c.surfaceHigh);
+}
+
+/// Human-readable byte count for status bar summaries.
+String formatBytes(int bytes) {
+  if (bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var value = bytes.toDouble();
+  var i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i++;
+  }
+  final decimals = i == 0 ? 0 : (value < 10 ? 1 : 0);
+  return '${value.toStringAsFixed(decimals)} ${units[i]}';
 }

@@ -705,5 +705,58 @@ void main() {
       expect(fileIconFor(_entry('code.dart')), Icons.description_outlined);
       expect(fileIconFor(_entry('unknown.xyz')), Icons.insert_drive_file_outlined);
     });
+
+    test('fileExtensionLabel and formatBytes format cleanly', () {
+      expect(fileExtensionLabel(_entry('folder', kind: 'dir')), 'FOLDER');
+      expect(fileExtensionLabel(_entry('photo.png')), 'PNG');
+      expect(fileExtensionLabel(_entry('README')), 'FILE');
+      expect(formatBytes(0), '0 B');
+      expect(formatBytes(1536), '1.5 KB');
+      expect(formatBytes(2 * 1024 * 1024), '2.0 MB');
+    });
+  });
+
+  group('Premium browser controls', () {
+    testWidgets('grid/list toggle switches between table and card grid', (tester) async {
+      final svc = _FakeFiles(fakeListing: _listing());
+      await _pump(tester, svc, const Size(1200, 800));
+
+      expect(find.byType(ListView), findsOneWidget);
+      expect(find.byType(GridView), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('files-view-grid')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(GridView), findsOneWidget);
+      expect(find.text('notes.txt'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('files-view-list')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListView), findsOneWidget);
+    });
+
+    testWidgets('category filter chips filter by Folders and Images', (tester) async {
+      final svc = _FakeFiles(fakeListing: _listing());
+      await _pump(tester, svc, const Size(1200, 800));
+
+      await tester.tap(find.text('Folders'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('docs'), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
+
+      await tester.tap(find.text('Images'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('photo.jpg'), findsOneWidget);
+      expect(find.text('docs'), findsNothing);
+
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('docs'), findsOneWidget);
+      expect(find.text('notes.txt'), findsOneWidget);
+    });
   });
 }
