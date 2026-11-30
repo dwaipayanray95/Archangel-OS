@@ -16,6 +16,7 @@ import 'services/hotkey_service.dart';
 import 'services/server_registry.dart';
 import 'services/window_service.dart';
 import 'ui/boot/boot_splash.dart';
+import 'ui/boot/lock_screen.dart';
 import 'ui/components/ax_scaled_canvas.dart';
 import 'ui/shell/archangel_shell.dart';
 import 'ui/shell/desktop_prefs.dart';
@@ -79,11 +80,8 @@ class ArchangelApp extends StatelessWidget {
 }
 
 /// Decides between the setup wizard (neither the tunnel nor the backend
-/// is paired yet) and the main app shell, once both controllers have
-/// finished loading their saved state. Watching both controllers means
-/// finishing the wizard (which calls WireGuardController.pair /
-/// ArchangeldConnection.pair) automatically swaps this to the app shell
-/// with no manual navigation required.
+/// is paired yet), the post-boot lockscreen, and the main app shell once
+/// all controllers have finished loading their saved state.
 class _RootRouter extends StatelessWidget {
   const _RootRouter();
 
@@ -92,6 +90,7 @@ class _RootRouter extends StatelessWidget {
     final wg = context.watch<WireGuardController>();
     final backend = context.watch<ArchangeldConnection>();
     final registry = context.watch<ServerRegistry>();
+    final locked = context.select<AppState, bool>((a) => a.locked);
 
     if (!wg.isBootstrapped || !backend.isLoaded || !registry.isLoaded) {
       return Scaffold(
@@ -104,6 +103,14 @@ class _RootRouter extends StatelessWidget {
       return const SetupLandingScreen();
     }
 
-    return const ArchangelShell();
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return AnimatedSwitcher(
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 350),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: locked
+          ? LockScreen(key: const ValueKey('lockscreen'), onUnlocked: () => context.read<AppState>().unlock())
+          : const ArchangelShell(key: ValueKey('shell')),
+    );
   }
 }

@@ -189,6 +189,23 @@ class AppState extends ChangeNotifier {
     LocalKvStore.instance.write(key, value).catchError((_) {});
   }
 
+  bool _locked = true;
+  bool get locked => _locked;
+
+  void lock() {
+    if (_locked) return;
+    _locked = true;
+    _paletteOpen = false;
+    _notifOpen = false;
+    notifyListeners();
+  }
+
+  void unlock() {
+    if (!_locked) return;
+    _locked = false;
+    notifyListeners();
+  }
+
   bool _paletteOpen = false;
   bool get paletteOpen => _paletteOpen;
   void openPalette() {

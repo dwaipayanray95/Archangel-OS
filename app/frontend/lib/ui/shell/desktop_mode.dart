@@ -1710,6 +1710,7 @@ class _ArchangelSystemMenuState extends State<_ArchangelSystemMenu> {
       if (isPaired) const DeskMenuItem('restart_server', 'Restart Server…', Icons.restart_alt_rounded),
       const DeskMenuItem.divider(),
       const DeskMenuItem('restart_app', 'Reload interface…', Icons.refresh_rounded),
+      const DeskMenuItem('lock_screen', 'Lock Screen', Icons.lock_outline_rounded),
       DeskMenuItem('quit_app', 'Quit Archangel OS', Icons.power_settings_new_rounded, danger: true, trailing: isMac ? '⌘Q' : null),
     ]);
 
@@ -1738,6 +1739,8 @@ class _ArchangelSystemMenuState extends State<_ArchangelSystemMenu> {
         _confirmRestart(context);
       case 'restart_app':
         _confirmRestartApp(context);
+      case 'lock_screen':
+        context.read<AppState>().lock();
       case 'quit_app':
         _confirmQuitApp(context);
     }

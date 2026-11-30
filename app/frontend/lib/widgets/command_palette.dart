@@ -75,11 +75,15 @@ class _CommandPaletteState extends State<CommandPalette> {
         _PaletteItem(label: ct.name, sub: ct.image, icon: Icons.view_in_ar_outlined, go: () => app.go(AxSection.apps)),
     ];
 
+    final systemItems = <_PaletteItem>[
+      _PaletteItem(label: 'Lock Screen', sub: 'Return to server lockscreen', icon: Icons.lock_outline_rounded, go: app.lock),
+    ];
+
     final query = _controller.text.trim().toLowerCase();
     List<_PaletteItem> filter(List<_PaletteItem> items) =>
         query.isEmpty ? items : items.where((i) => i.label.toLowerCase().contains(query)).toList();
 
-    final groups = <String, List<_PaletteItem>>{'Sections': filter(sections), 'Apps': filter(containerItems)}
+    final groups = <String, List<_PaletteItem>>{'Sections': filter(sections), 'Apps': filter(containerItems), 'System': filter(systemItems)}
       ..removeWhere((_, v) => v.isEmpty);
     _flat = [for (final g in groups.values) ...g];
     if (_selected >= _flat.length) _selected = _flat.isEmpty ? 0 : _flat.length - 1;
