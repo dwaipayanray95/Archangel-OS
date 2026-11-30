@@ -2,6 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
+/// Marks widgets rendered inside a floating/docked desktop window, where the
+/// window title bar already displays the app name.
+class DesktopWindowScope extends InheritedWidget {
+  const DesktopWindowScope({super.key, required this.inWindow, required super.child});
+
+  final bool inWindow;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DesktopWindowScope>()?.inWindow ?? false;
+
+  @override
+  bool updateShouldNotify(DesktopWindowScope oldWidget) => inWindow != oldWidget.inWindow;
+}
+
 /// Standard page frame: title (+ subtitle) with optional actions, then the
 /// body. Padding and content width adapt to the available width.
 class AxPage extends StatelessWidget {
@@ -31,23 +44,27 @@ class AxPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
+    final inWindow = DesktopWindowScope.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final pad = paddingFor(constraints.maxWidth);
+        final showTitle = !inWindow;
+        final hasHeader = showTitle || subtitle != null || actions.isNotEmpty;
         final header = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: showTitle ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(title, style: ax.typo.headline.copyWith(color: c.text)),
-                  ),
+                  if (showTitle)
+                    Semantics(
+                      header: true,
+                      child: Text(title, style: ax.typo.headline.copyWith(color: c.text)),
+                    ),
                   if (subtitle != null)
                     Padding(
-                      padding: EdgeInsets.only(top: ax.space.xs),
+                      padding: EdgeInsets.only(top: showTitle ? ax.space.xs : 0),
                       child: Text(subtitle!, style: ax.typo.body.copyWith(color: c.textMuted)),
                     ),
                 ],
@@ -62,8 +79,7 @@ class AxPage extends StatelessWidget {
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            header,
-            SizedBox(height: ax.space.lg),
+            if (hasHeader) ...[header, SizedBox(height: inWindow ? ax.space.md : ax.space.lg)],
             if (scrollable) child else Expanded(child: child),
           ],
         );

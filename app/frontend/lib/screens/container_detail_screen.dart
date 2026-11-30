@@ -72,7 +72,7 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
     final item = _current(svc);
     final open = appUriFor(item, host);
     final shortId = item.cid.isNotEmpty ? item.cid : (item.id.length > 12 ? item.id.substring(0, 12) : item.id);
-    final hasStack = item.stack.isNotEmpty && item.stack != 'standalone';
+    final hasStack = item.stack.isNotEmpty && item.stack != 'standalone' && item.stack != item.name;
 
     return Scaffold(
       backgroundColor: c.bg,

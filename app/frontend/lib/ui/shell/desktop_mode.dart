@@ -18,6 +18,7 @@ import '../../services/window_service.dart';
 import '../screens/home/home_logic.dart';
 import '../components/ax_glass.dart';
 import '../components/ax_icon_button.dart';
+import '../components/ax_page.dart' show DesktopWindowScope;
 import '../components/status_badge.dart';
 import '../components/ax_wordmark.dart';
 import '../components/confirm_dialog.dart';
@@ -407,9 +408,13 @@ class DesktopWindows extends ChangeNotifier {
     final w = windowFor(s);
     if (w == null) {
       final n = _windows.length;
-      final width = math.max(kDeskMinWindow.width, math.min(820.0, area.width - 120));
-      final height = math.max(kDeskMinWindow.height, math.min(580.0, area.height - 40));
-      _add(s, Rect.fromLTWH(60.0 + (n % 6) * 32, 20.0 + (n % 6) * 26, width, height));
+      final width = math.max(kDeskMinWindow.width, math.min(980.0, area.width - 64));
+      final height = math.max(kDeskMinWindow.height, math.min(590.0, area.height - 40));
+      final maxLeft = math.max(0.0, area.width - width);
+      final maxTop = math.max(0.0, area.height - height);
+      final left = math.min(maxLeft, 32.0 + (n % 6) * 28);
+      final top = math.min(maxTop, 16.0 + (n % 6) * 24);
+      _add(s, Rect.fromLTWH(left, top, width, height));
     } else {
       w.minimized = false;
       w.z = ++_z;
@@ -1985,7 +1990,11 @@ class _Window extends StatelessWidget {
                         ),
                       ),
                       Expanded(
-                        child: AnimatedOpacity(duration: const Duration(milliseconds: 140), opacity: focused ? 1.0 : 0.90, child: child),
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 140),
+                          opacity: focused ? 1.0 : 0.90,
+                          child: DesktopWindowScope(inWindow: true, child: child),
+                        ),
                       ),
                     ],
                   ),

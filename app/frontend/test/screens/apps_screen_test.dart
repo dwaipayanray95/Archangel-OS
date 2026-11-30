@@ -323,4 +323,19 @@ void main() {
     expect(find.text('db'), findsOneWidget);
     expect(find.text('web'), findsNothing);
   });
+
+  testWidgets('clicking logs opens integrated inspector inline instead of pushing a route', (tester) async {
+    await _pump(tester, _FakeContainers(_overview()), size: const Size(1400, 900));
+    expect(find.byKey(const ValueKey('app-integrated-inspector')), findsNothing);
+
+    await tester.tap(find.byTooltip('Logs for web'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('app-integrated-inspector')), findsOneWidget);
+    expect(find.text('Logs'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('app-inspector-close')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('app-integrated-inspector')), findsNothing);
+  });
 }

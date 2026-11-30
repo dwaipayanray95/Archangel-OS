@@ -7,9 +7,9 @@ import '../services/archangeld_connection.dart';
 import '../services/containers_service.dart';
 import '../ui/screens/apps/app_actions.dart';
 import '../ui/screens/apps/app_specs.dart' show publishedPorts;
+import '../ui/screens/apps/log_view.dart';
 import '../ui/screens/apps/run_app_page.dart';
 import '../ui/ui.dart';
-import 'container_detail_screen.dart';
 
 /// Apps: the Docker containers on the server, in plain words.
 class ContainersScreen extends StatefulWidget {
@@ -20,17 +20,35 @@ class ContainersScreen extends StatefulWidget {
 }
 
 class _ContainersScreenState extends State<ContainersScreen> {
+  String? _selectedId;
+  ContainersService? _svc;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ContainersService>().init(context.read<ArchangeldConnection>());
+      _svc = context.read<ContainersService>();
+      _svc!.init(context.read<ArchangeldConnection>());
     });
   }
 
+  @override
+  void dispose() {
+    if (_selectedId != null) _svc?.stopLogStream();
+    super.dispose();
+  }
+
   void _openDetail(DockerContainerItem c) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContainerDetailScreen(container: c)));
+    final svc = context.read<ContainersService>();
+    _svc = svc;
+    setState(() => _selectedId = c.id);
+    svc.startLogStream(c.id.isNotEmpty ? c.id : c.name);
+  }
+
+  void _closeDetail() {
+    setState(() => _selectedId = null);
+    _svc?.stopLogStream();
   }
 
   @override
@@ -43,6 +61,16 @@ class _ContainersScreenState extends State<ContainersScreen> {
     final stopped = overview?.stoppedCount ?? (containers.length - running);
     final dockerUp = overview?.dockerAvailable ?? true;
     final connected = overview != null && dockerUp && overview.engineVersion != 'disconnected';
+
+    DockerContainerItem? selectedApp;
+    if (_selectedId != null) {
+      for (final item in containers) {
+        if (item.id == _selectedId) {
+          selectedApp = item;
+          break;
+        }
+      }
+    }
 
     final Widget body;
     if (overview == null) {
@@ -73,6 +101,14 @@ class _ContainersScreenState extends State<ContainersScreen> {
         actionLabel: 'Run an app',
         onAction: () => RunAppPage.open(context, svc),
       );
+    } else if (selectedApp != null) {
+      body = _IntegratedAppInspector(
+        app: selectedApp,
+        index: containers.indexOf(selectedApp),
+        host: host,
+        service: svc,
+        onClose: _closeDetail,
+      );
     } else {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,7 +123,7 @@ class _ContainersScreenState extends State<ContainersScreen> {
       );
     }
 
-    final scrollBody = connected && containers.isNotEmpty;
+    final scrollBody = connected && containers.isNotEmpty && selectedApp == null;
     return AxPage(
       title: 'Apps',
       subtitle: connected ? appCountsSummary(running, stopped) : null,
@@ -677,7 +713,7 @@ class _AppGridCardState extends State<_AppGridCard> {
     final c = ax.colors;
     final app = widget.app;
     final open = appUriFor(app, widget.host);
-    final hasStack = app.stack.isNotEmpty && app.stack != 'standalone';
+    final hasStack = app.stack.isNotEmpty && app.stack != 'standalone' && app.stack != app.name;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -1069,6 +1105,142 @@ class _WideRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Integrated inspector + live log panel that fills the Apps view when an app is selected.
+class _IntegratedAppInspector extends StatelessWidget {
+  const _IntegratedAppInspector({required this.app, required this.index, required this.host, required this.service, required this.onClose});
+
+  final DockerContainerItem app;
+  final int index;
+  final String? host;
+  final ContainersService service;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    final open = appUriFor(app, host);
+    final shortId = app.cid.isNotEmpty ? app.cid : (app.id.length > 12 ? app.id.substring(0, 12) : app.id);
+    final hasStack = app.stack.isNotEmpty && app.stack != 'standalone' && app.stack != app.name;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AxButton.ghost(
+            key: const ValueKey('app-inspector-close'),
+            label: 'Back to apps',
+            icon: Icons.arrow_back_rounded,
+            onPressed: onClose,
+          ),
+        ),
+        SizedBox(height: ax.space.sm),
+        AxCard(
+          key: const ValueKey('app-integrated-inspector'),
+          padding: EdgeInsets.all(ax.space.md + 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AppTile(label: app.name, index: index, size: 38),
+                  SizedBox(width: ax.space.sm + 2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          app.name,
+                          style: ax.typo.title.copyWith(color: c.text),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          app.image,
+                          style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (hasStack) ...[
+                    SizedBox(width: ax.space.sm),
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: ax.space.sm, vertical: 4),
+                      decoration: BoxDecoration(color: c.infoWash, borderRadius: BorderRadius.circular(ax.radii.sm)),
+                      child: Text(
+                        app.stack,
+                        style: ax.typo.caption.copyWith(color: c.info, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                  SizedBox(width: ax.space.sm),
+                  appStatusBadge(app),
+                ],
+              ),
+              SizedBox(height: ax.space.md),
+              Wrap(
+                spacing: ax.space.sm,
+                runSpacing: ax.space.sm,
+                children: [
+                  _MetricPill(icon: Icons.speed_rounded, text: 'CPU ${appCpuText(app)}'),
+                  _MetricPill(icon: Icons.memory_rounded, text: appMemoryText(app)),
+                  _MetricPill(icon: Icons.lan_outlined, text: _portText(app)),
+                  _MetricPill(icon: Icons.schedule_rounded, text: app.running ? app.uptime : 'Stopped'),
+                  _MetricPill(icon: Icons.fingerprint_rounded, text: shortId),
+                ],
+              ),
+              SizedBox(height: ax.space.md),
+              Divider(height: 1, color: c.border),
+              SizedBox(height: ax.space.sm + 2),
+              Wrap(
+                spacing: ax.space.sm,
+                runSpacing: ax.space.xs,
+                children: [
+                  if (open != null)
+                    AxButton(label: 'Open', icon: Icons.open_in_new_rounded, onPressed: () => openAppInBrowser(context, open)),
+                  if (app.running)
+                    AxButton.secondary(
+                      label: 'Stop',
+                      icon: Icons.stop_rounded,
+                      onPressed: () => runAppAction(context, service, app, 'stop'),
+                    )
+                  else
+                    AxButton(label: 'Start', icon: Icons.play_arrow_rounded, onPressed: () => runAppAction(context, service, app, 'start')),
+                  AxButton.secondary(
+                    label: 'Restart',
+                    icon: Icons.restart_alt_rounded,
+                    onPressed: () => runAppAction(context, service, app, 'restart'),
+                  ),
+                  if (app.running)
+                    AxButton.secondary(
+                      label: 'Open a shell inside',
+                      icon: Icons.terminal_rounded,
+                      onPressed: () {
+                        service.stopLogStream();
+                        context.read<AppState>().openTerminalWithCommand('docker exec -it ${app.name} sh');
+                      },
+                    ),
+                  AxButton.danger(
+                    label: 'Remove',
+                    icon: Icons.delete_outline_rounded,
+                    onPressed: () async {
+                      final removed = await removeApp(context, service, app);
+                      if (removed) onClose();
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: ax.space.md),
+        Expanded(child: AppLogView(logs: service.liveLogs)),
+      ],
     );
   }
 }
