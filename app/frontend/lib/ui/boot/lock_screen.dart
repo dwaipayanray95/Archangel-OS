@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../services/archangeld_connection.dart';
 import '../../services/server_registry.dart';
+import '../../services/sound_effects.dart';
 import '../../services/wireguard_controller.dart';
 import '../components/ax_button.dart';
 import '../components/ax_glass.dart';
@@ -40,6 +41,7 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
   bool _connecting = false;
   bool _switching = false;
   String? _switchError;
+  ConnectionPhase? _lastPhase;
 
   late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))
     ..repeat(reverse: true);
@@ -133,6 +135,10 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
       reachable: backend.reachable,
       healthFailures: backend.healthFailures,
     );
+    if (_lastPhase != null && _lastPhase != ConnectionPhase.connected && phase == ConnectionPhase.connected) {
+      SoundEffects.play(AxSound.connected);
+    }
+    _lastPhase = phase;
 
     final Color ambientColor = switch (phase) {
       ConnectionPhase.connected => c.success,

@@ -445,9 +445,16 @@ class AppearanceSection extends StatelessWidget {
             ],
           ),
         SettingsCard(
-          title: 'Start-up animation',
-          intro: 'The short animation that plays when Archangel opens.',
+          title: 'Sound & start-up',
+          intro: 'Subtle system audio cues and the start-up animation.',
           children: [
+            AxListTile(
+              title: 'System sound effects',
+              subtitle: 'Minimal audio cues for locking, windows, and connection status.',
+              controls: [
+                Switch(key: const ValueKey('settings-sound-effects'), value: app.soundEffects, onChanged: (v) => app.soundEffects = v),
+              ],
+            ),
             AxListTile(
               title: 'Start-up sound',
               subtitle: 'A soft chime while the animation plays.',

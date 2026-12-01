@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/local_kv_store.dart';
+import '../services/sound_effects.dart';
 import '../services/window_service.dart';
 import '../ui/theme.dart';
 
@@ -10,6 +11,7 @@ const _kLayoutKey = 'appearance_layout';
 const _kUiScaleKey = 'appearance_ui_scale';
 const _kFullScreenKey = 'appearance_full_screen';
 const _kStartupSoundKey = 'appearance_startup_sound';
+const _kSoundEffectsKey = 'appearance_sound_effects';
 
 /// UI canvas scaling on desktop/wide displays.
 enum AxUiScale {
@@ -128,6 +130,17 @@ class AppState extends ChangeNotifier {
     fullScreen = !_fullScreen;
   }
 
+  /// Whether minimal OS UI sound effects play (unlock, windows, alerts).
+  bool _soundEffects = _defaultStartupSound();
+  bool get soundEffects => _soundEffects;
+  set soundEffects(bool v) {
+    if (_soundEffects == v) return;
+    _soundEffects = v;
+    SoundEffects.enabled = v;
+    notifyListeners();
+    _save(_kSoundEffectsKey, v.toString());
+  }
+
   /// Whether the start-up chime plays. On by default on computers, off on
   /// phones and tablets running Android or iOS.
   bool _startupSound = _defaultStartupSound();
@@ -168,7 +181,10 @@ class AppState extends ChangeNotifier {
       final scale = await store.read(_kUiScaleKey);
       final fullScreen = await store.read(_kFullScreenKey);
       final sound = await store.read(_kStartupSoundKey);
+      final sfx = await store.read(_kSoundEffectsKey);
       if (sound != null) _startupSound = sound == 'true';
+      if (sfx != null) _soundEffects = sfx == 'true';
+      SoundEffects.enabled = _soundEffects;
       if (layout != null) {
         _layout = AxLayout.values.firstWhere((l) => l.name == layout, orElse: () => AxLayout.desktop);
       }
@@ -197,12 +213,14 @@ class AppState extends ChangeNotifier {
     _locked = true;
     _paletteOpen = false;
     _notifOpen = false;
+    SoundEffects.play(AxSound.lock);
     notifyListeners();
   }
 
   void unlock() {
     if (!_locked) return;
     _locked = false;
+    SoundEffects.play(AxSound.unlock);
     notifyListeners();
   }
 
@@ -210,6 +228,7 @@ class AppState extends ChangeNotifier {
   bool get paletteOpen => _paletteOpen;
   void openPalette() {
     _paletteOpen = true;
+    SoundEffects.play(AxSound.palette);
     notifyListeners();
   }
 

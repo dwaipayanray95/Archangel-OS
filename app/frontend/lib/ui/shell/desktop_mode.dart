@@ -14,6 +14,7 @@ import '../../services/archangeld_connection.dart';
 import '../../services/hotkey_service.dart';
 import '../../services/monitoring_service.dart';
 import '../../services/server_registry.dart';
+import '../../services/sound_effects.dart';
 import '../../services/window_service.dart';
 import '../screens/home/home_logic.dart';
 import '../components/ax_glass.dart';
@@ -420,7 +421,9 @@ class DesktopWindows extends ChangeNotifier {
       final left = math.min(maxLeft, 32.0 + (n % 6) * 28);
       final top = math.min(maxTop, 16.0 + (n % 6) * 24);
       _add(s, Rect.fromLTWH(left, top, width, height));
+      SoundEffects.play(AxSound.windowOpen);
     } else {
+      if (w.minimized) SoundEffects.play(AxSound.windowOpen);
       w.minimized = false;
       w.z = ++_z;
     }
@@ -511,8 +514,10 @@ class DesktopWindows extends ChangeNotifier {
   }
 
   void close(AxSection s) {
+    final had = _windows.any((w) => w.section == s);
     _removeFromDock(s);
     _windows.removeWhere((w) => w.section == s);
+    if (had) SoundEffects.play(AxSound.windowClose);
     notifyListeners();
   }
 

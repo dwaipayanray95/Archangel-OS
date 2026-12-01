@@ -85,8 +85,7 @@ flutter:
     - assets/setup_scripts/ensure_boot_fw_fixup.sh
     - assets/setup_scripts/archangel.service
     - assets/setup_scripts/uninstall.sh
-    - assets/sounds/boot_chime.wav
-    - assets/sounds/boot_chime_short.wav
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
