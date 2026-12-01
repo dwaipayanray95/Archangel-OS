@@ -272,32 +272,44 @@ class _TerminalScreenState extends State<TerminalScreen> {
     }
 
     if (_sessions.isEmpty) {
+      final windowChrome = DesktopWindowScope.chromeOf(context);
+      Widget wrap(Widget body) => windowChrome == null
+          ? body
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DesktopWindowDragBar(chrome: windowChrome),
+                Expanded(child: body),
+              ],
+            );
       if (!_bootstrapped && !_bootstrapping && pendingDir == null && pendingCmd == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _sessions.isEmpty) _bootstrap(backend);
         });
       } else if (_bootstrapped && pendingDir == null && pendingCmd == null) {
         // All tabs were detached: offer a way back in rather than auto-reopening.
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                EmptyState(
-                  icon: Icons.terminal,
-                  title: 'No session open',
-                  message: 'Detached sessions keep running on your server.',
-                  actionLabel: 'New session',
-                  onAction: () => _openSession(backend),
-                ),
-                AxButton.secondary(label: 'Sessions on this server', onPressed: () => _showSessions(backend)),
-              ],
+        return wrap(
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EmptyState(
+                    icon: Icons.terminal,
+                    title: 'No session open',
+                    message: 'Detached sessions keep running on your server.',
+                    actionLabel: 'New session',
+                    onAction: () => _openSession(backend),
+                  ),
+                  AxButton.secondary(label: 'Sessions on this server', onPressed: () => _showSessions(backend)),
+                ],
+              ),
             ),
           ),
         );
       }
-      return const LoadingState(message: 'Opening your terminal...');
+      return wrap(const LoadingState(message: 'Opening your terminal...'));
     }
 
     final adminMode = context.watch<AdminModeService>();

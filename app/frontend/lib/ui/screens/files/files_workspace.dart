@@ -293,15 +293,24 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
 
   @override
   Widget build(BuildContext context) {
+    final windowChrome = DesktopWindowScope.chromeOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         // When a file preview is active, side-by-side layout needs at least 800px.
         // Below that (such as in tiled windows), show the preview in full-width view.
         if (_selectedFile != null && constraints.maxWidth < kFilesSideBySidePreviewMinWidth) {
-          return _buildNarrow(context);
+          final narrow = _buildNarrow(context);
+          if (windowChrome == null) return narrow;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DesktopWindowDragBar(chrome: windowChrome),
+              Expanded(child: narrow),
+            ],
+          );
         }
         final wide = constraints.maxWidth >= kFilesWideMinWidth;
-        return wide ? _buildWide(context) : _buildNarrow(context);
+        return wide ? _buildWide(context, windowChrome: windowChrome) : _buildNarrow(context);
       },
     );
   }
@@ -309,7 +318,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   // --------------------------------------------------------------------------
   // Wide Layout (>= 560)
   // --------------------------------------------------------------------------
-  Widget _buildWide(BuildContext context) {
+  Widget _buildWide(BuildContext context, {DesktopWindowChrome? windowChrome}) {
     final ax = context.ax;
     final c = ax.colors;
     final files = widget.files;
@@ -329,57 +338,86 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
     final crumbs = buildCrumbs(effectivePath, rootPath: rootPath, collapseNarrow: false);
     final parentCrumb = crumbs.length >= 2 ? crumbs[crumbs.length - 2] : null;
 
-    return Padding(
-      padding: EdgeInsets.all(ax.space.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top browser bar: Back / Forward / Up + Address pill + Terminal / Upload
-          Row(
-            children: [
-              _NavButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onPressed: _canGoBack ? _goBack : null),
-              SizedBox(width: ax.space.xs),
-              _NavButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward', onPressed: _canGoForward ? _goForward : null),
-              SizedBox(width: ax.space.xs),
-              _NavButton(
-                icon: Icons.arrow_upward_rounded,
-                tooltip: 'Up to parent folder',
-                onPressed: parentCrumb != null ? () => _navigateTo(parentCrumb.path) : null,
-              ),
-              SizedBox(width: ax.space.sm),
-              Expanded(
-                child: _AddressBar(
-                  path: effectivePath,
-                  rootPath: rootPath,
-                  collapseNarrow: false,
-                  onTapCrumb: _navigateTo,
-                  onCopyPath: () => _copyText(effectivePath, 'Folder path copied'),
-                  onRefresh: () => files.loadDirectory(effectivePath, forceRefresh: true),
+    final topRow = Row(
+      children: [
+        if (windowChrome != null) ...[windowChrome.trafficLights, SizedBox(width: ax.space.md)],
+        _NavButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onPressed: _canGoBack ? _goBack : null),
+        SizedBox(width: ax.space.xs),
+        _NavButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward', onPressed: _canGoForward ? _goForward : null),
+        SizedBox(width: ax.space.xs),
+        _NavButton(
+          icon: Icons.arrow_upward_rounded,
+          tooltip: 'Up to parent folder',
+          onPressed: parentCrumb != null ? () => _navigateTo(parentCrumb.path) : null,
+        ),
+        SizedBox(width: ax.space.sm),
+        Expanded(
+          child: _AddressBar(
+            path: effectivePath,
+            rootPath: rootPath,
+            collapseNarrow: false,
+            onTapCrumb: _navigateTo,
+            onCopyPath: () => _copyText(effectivePath, 'Folder path copied'),
+            onRefresh: () => files.loadDirectory(effectivePath, forceRefresh: true),
+          ),
+        ),
+        SizedBox(width: ax.space.sm),
+        AxIconButton(icon: Icons.terminal_rounded, tooltip: 'Open terminal here', onPressed: () => widget.onOpenTerminal(effectivePath)),
+        if (files.supportsUpload) ...[
+          SizedBox(width: ax.space.xs),
+          AxIconButton(icon: Icons.upload_rounded, tooltip: 'Upload', color: c.accent, onPressed: () => _handleUpload(effectivePath)),
+        ],
+      ],
+    );
+
+    final header = windowChrome == null
+        ? Padding(padding: EdgeInsets.fromLTRB(ax.space.xl, ax.space.lg, ax.space.xl, 0), child: topRow)
+        : GestureDetector(
+            onPanStart: windowChrome.onDragStart,
+            onPanUpdate: windowChrome.onDragUpdate,
+            onPanEnd: (_) => windowChrome.onDragEnd(),
+            onPanCancel: windowChrome.onDragEnd,
+            onDoubleTap: windowChrome.onDoubleTap,
+            behavior: HitTestBehavior.translucent,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.move,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.sm, ax.space.xs),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.glassBorder)),
                 ),
+                child: topRow,
               ),
-              SizedBox(width: ax.space.sm),
-              AxIconButton(
-                icon: Icons.terminal_rounded,
-                tooltip: 'Open terminal here',
-                onPressed: () => widget.onOpenTerminal(effectivePath),
-              ),
-              if (files.supportsUpload) ...[
-                SizedBox(width: ax.space.xs),
-                AxIconButton(icon: Icons.upload_rounded, tooltip: 'Upload', color: c.accent, onPressed: () => _handleUpload(effectivePath)),
-              ],
+            ),
+          );
+
+    final hPad = windowChrome != null ? ax.space.md : ax.space.xl;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        SizedBox(height: ax.space.sm),
+
+        // Toolbar + Category chips
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildToolbar(context, wide: true, filteredCount: filtered.length, hiddenCount: hiddenCount),
+              SizedBox(height: ax.space.sm),
+              _TypeFilterBar(selected: _typeFilter, onSelected: (f) => setState(() => _typeFilter = f)),
             ],
           ),
-          SizedBox(height: ax.space.md),
+        ),
+        SizedBox(height: ax.space.sm),
 
-          // Toolbar + Category chips
-          _buildToolbar(context, wide: true, filteredCount: filtered.length, hiddenCount: hiddenCount),
-          SizedBox(height: ax.space.sm),
-          _TypeFilterBar(selected: _typeFilter, onSelected: (f) => setState(() => _typeFilter = f)),
-          SizedBox(height: ax.space.md),
-
-          // Upload card if uploading
-          if (_uploadProgress != null) ...[
-            UploadProgressCard(
+        // Upload card if uploading
+        if (_uploadProgress != null) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: UploadProgressCard(
               folderName: _folderNameOf(_uploadFolder ?? effectivePath, rootPath),
               progress: _uploadProgress!,
               errorMessage: _uploadError,
@@ -387,17 +425,29 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
               onRetry: () => _runUpload(_uploadFolder ?? effectivePath, _uploadQueue, from: _uploadDone),
               onDismiss: () => setState(() => _uploadProgress = null),
             ),
-            SizedBox(height: ax.space.md),
-          ],
+          ),
+          SizedBox(height: ax.space.sm),
+        ],
 
-          // Main list/grid + optional preview card
-          Expanded(
+        // Main list/grid + optional preview card
+        Expanded(
+          child: Padding(
+            padding: windowChrome != null ? EdgeInsets.zero : EdgeInsets.fromLTRB(hPad, 0, hPad, ax.space.xl),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: AxCard(
-                    padding: EdgeInsets.zero,
+                  child: DecoratedBox(
+                    decoration: windowChrome != null
+                        ? BoxDecoration(
+                            color: c.surface,
+                            border: Border(top: BorderSide(color: c.glassBorder)),
+                          )
+                        : BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(ax.radii.md),
+                            border: Border.all(color: c.glassBorder),
+                          ),
                     child: Column(
                       children: [
                         Expanded(
@@ -417,7 +467,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
                   ),
                 ),
                 if (_selectedFile != null) ...[
-                  SizedBox(width: ax.space.lg),
+                  SizedBox(width: windowChrome != null ? 0 : ax.space.lg),
                   WidePreviewCard(
                     entry: _selectedFile!,
                     files: files,
@@ -430,8 +480,8 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

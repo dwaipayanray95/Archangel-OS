@@ -2028,8 +2028,15 @@ class _Window extends StatelessWidget {
     void onDragEnd() => windows.endMove(s);
     void onDoubleTap() => windows.toggleMaximize(s);
 
-    final unifiedBrowserHeader =
-        s == AxSection.browser && window.rect.width >= 720 && context.select<ArchangeldConnection, bool>((b) => b.isPaired);
+    final paired = context.select<ArchangeldConnection, bool>((b) => b.isPaired);
+    final unifiedHeader =
+        paired &&
+        switch (s) {
+          AxSection.browser => window.rect.width >= 720,
+          AxSection.terminal => window.rect.width >= 640,
+          AxSection.files => window.rect.width >= 560,
+          _ => false,
+        };
 
     return Listener(
       onPointerDown: (_) => focus(),
@@ -2061,7 +2068,7 @@ class _Window extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!unifiedBrowserHeader)
+                      if (!unifiedHeader)
                         GestureDetector(
                           onPanStart: onDragStart,
                           onPanUpdate: onDragUpdate,
@@ -2118,7 +2125,7 @@ class _Window extends StatelessWidget {
                           opacity: focused ? 1.0 : 0.90,
                           child: DesktopWindowScope(
                             inWindow: true,
-                            chrome: unifiedBrowserHeader
+                            chrome: unifiedHeader
                                 ? DesktopWindowChrome(
                                     trafficLights: trafficLights,
                                     onDragStart: onDragStart,

@@ -125,7 +125,6 @@ class _BrowserWorkspaceState extends State<BrowserWorkspace> {
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
-    final c = ax.colors;
     final windowChrome = DesktopWindowScope.chromeOf(context);
     return CallbackShortcuts(
       bindings: _shortcuts(),
@@ -227,24 +226,7 @@ class _BrowserWorkspaceState extends State<BrowserWorkspace> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    GestureDetector(
-                      onPanStart: windowChrome.onDragStart,
-                      onPanUpdate: windowChrome.onDragUpdate,
-                      onPanEnd: (_) => windowChrome.onDragEnd(),
-                      onPanCancel: windowChrome.onDragEnd,
-                      onDoubleTap: windowChrome.onDoubleTap,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.move,
-                        child: Container(
-                          height: 36,
-                          padding: EdgeInsets.symmetric(horizontal: ax.space.md),
-                          decoration: BoxDecoration(
-                            border: Border(bottom: BorderSide(color: c.glassBorder)),
-                          ),
-                          child: Align(alignment: Alignment.centerLeft, child: windowChrome.trafficLights),
-                        ),
-                      ),
-                    ),
+                    DesktopWindowDragBar(chrome: windowChrome),
                     Expanded(child: content),
                   ],
                 );

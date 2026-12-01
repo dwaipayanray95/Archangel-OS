@@ -36,6 +36,41 @@ class DesktopWindowScope extends InheritedWidget {
   bool updateShouldNotify(DesktopWindowScope oldWidget) => inWindow != oldWidget.inWindow || chrome != oldWidget.chrome;
 }
 
+/// Minimal draggable header holding [chrome.trafficLights] for secondary or
+/// loading states inside a window with a unified title bar.
+class DesktopWindowDragBar extends StatelessWidget {
+  const DesktopWindowDragBar({super.key, required this.chrome, this.height = 36, this.bottomBorderColor});
+
+  final DesktopWindowChrome chrome;
+  final double height;
+  final Color? bottomBorderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final ax = context.ax;
+    final c = ax.colors;
+    return GestureDetector(
+      onPanStart: chrome.onDragStart,
+      onPanUpdate: chrome.onDragUpdate,
+      onPanEnd: (_) => chrome.onDragEnd(),
+      onPanCancel: chrome.onDragEnd,
+      onDoubleTap: chrome.onDoubleTap,
+      behavior: HitTestBehavior.translucent,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.move,
+        child: Container(
+          height: height,
+          padding: EdgeInsets.symmetric(horizontal: ax.space.md),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: bottomBorderColor ?? c.glassBorder)),
+          ),
+          child: Align(alignment: Alignment.centerLeft, child: chrome.trafficLights),
+        ),
+      ),
+    );
+  }
+}
+
 /// Standard page frame: title (+ subtitle) with optional actions, then the
 /// body. Padding and content width adapt to the available width.
 class AxPage extends StatelessWidget {

@@ -3,6 +3,7 @@ import 'package:xterm/xterm.dart';
 
 import '../../../services/terminal_session.dart';
 import '../../components/ax_icon_button.dart';
+import '../../components/ax_page.dart' show DesktopWindowScope;
 import '../../theme.dart';
 import 'terminal_accessory_bar.dart';
 import 'terminal_palette.dart';
@@ -139,6 +140,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
   Widget build(BuildContext context) {
     final ax = context.ax;
     final tp = context.terminalPalette;
+    final windowChrome = DesktopWindowScope.chromeOf(context);
     final current = widget.sessions.isNotEmpty ? widget.sessions[widget.selected] : null;
 
     return LayoutBuilder(
@@ -193,7 +195,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
 
         Widget topBar;
         if (wide) {
-          topBar = Container(
+          final barContent = Container(
             height: 44,
             decoration: BoxDecoration(color: tp.barBg),
             child: Stack(
@@ -205,6 +207,11 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        if (windowChrome != null)
+                          Padding(
+                            padding: EdgeInsets.only(left: ax.space.sm, right: ax.space.md, bottom: 10),
+                            child: windowChrome.trafficLights,
+                          ),
                         Expanded(child: tabs),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
@@ -241,6 +248,17 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
               ],
             ),
           );
+          topBar = windowChrome == null
+              ? barContent
+              : GestureDetector(
+                  onPanStart: windowChrome.onDragStart,
+                  onPanUpdate: windowChrome.onDragUpdate,
+                  onPanEnd: (_) => windowChrome.onDragEnd(),
+                  onPanCancel: windowChrome.onDragEnd,
+                  onDoubleTap: windowChrome.onDoubleTap,
+                  behavior: HitTestBehavior.translucent,
+                  child: MouseRegion(cursor: SystemMouseCursors.move, child: barContent),
+                );
         } else {
           // Narrow top bar
           topBar = Container(
