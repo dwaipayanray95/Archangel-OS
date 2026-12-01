@@ -2,17 +2,38 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
+/// Window-level controls and drag callbacks exposed to apps that embed their
+/// own header/tabs directly into the macOS-style title bar (e.g. Browser).
+class DesktopWindowChrome {
+  const DesktopWindowChrome({
+    required this.trafficLights,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDoubleTap,
+  });
+
+  final Widget trafficLights;
+  final GestureDragStartCallback onDragStart;
+  final GestureDragUpdateCallback onDragUpdate;
+  final VoidCallback onDragEnd;
+  final VoidCallback onDoubleTap;
+}
+
 /// Marks widgets rendered inside a floating/docked desktop window, where the
 /// window title bar already displays the app name.
 class DesktopWindowScope extends InheritedWidget {
-  const DesktopWindowScope({super.key, required this.inWindow, required super.child});
+  const DesktopWindowScope({super.key, required this.inWindow, this.chrome, required super.child});
 
   final bool inWindow;
+  final DesktopWindowChrome? chrome;
 
   static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DesktopWindowScope>()?.inWindow ?? false;
 
+  static DesktopWindowChrome? chromeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DesktopWindowScope>()?.chrome;
+
   @override
-  bool updateShouldNotify(DesktopWindowScope oldWidget) => inWindow != oldWidget.inWindow;
+  bool updateShouldNotify(DesktopWindowScope oldWidget) => inWindow != oldWidget.inWindow || chrome != oldWidget.chrome;
 }
 
 /// Standard page frame: title (+ subtitle) with optional actions, then the

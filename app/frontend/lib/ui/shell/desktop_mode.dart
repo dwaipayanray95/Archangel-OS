@@ -21,7 +21,7 @@ import '../../services/window_service.dart';
 import '../screens/home/home_logic.dart';
 import '../components/ax_glass.dart';
 import '../components/ax_icon_button.dart';
-import '../components/ax_page.dart' show DesktopWindowScope;
+import '../components/ax_page.dart' show DesktopWindowChrome, DesktopWindowScope;
 import '../components/status_badge.dart';
 import '../components/ax_wordmark.dart';
 import '../components/confirm_dialog.dart';
@@ -2010,6 +2010,27 @@ class _Window extends StatelessWidget {
       if (windows.focus(s)) onFocus(s);
     }
 
+    final trafficLights = _TrafficLights(
+      label: label,
+      focused: focused,
+      maximized: window.maximized,
+      onClose: () => windows.close(s),
+      onMinimize: () => windows.minimize(s),
+      onMaximize: () => windows.toggleMaximize(s),
+    );
+    void onDragStart(DragStartDetails _) {
+      focus();
+      windows.startMove(s);
+    }
+
+    void onDragUpdate(DragUpdateDetails d) =>
+        windows.move(s, d.delta, pointer: window.rect.topLeft + d.localPosition, altPressed: HardwareKeyboard.instance.isAltPressed);
+    void onDragEnd() => windows.endMove(s);
+    void onDoubleTap() => windows.toggleMaximize(s);
+
+    final unifiedBrowserHeader =
+        s == AxSection.browser && window.rect.width >= 720 && context.select<ArchangeldConnection, bool>((b) => b.isPaired);
+
     return Listener(
       onPointerDown: (_) => focus(),
       child: Semantics(
@@ -2040,63 +2061,74 @@ class _Window extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      GestureDetector(
-                        onPanStart: (_) {
-                          focus();
-                          windows.startMove(s);
-                        },
-                        onPanUpdate: (d) => windows.move(
-                          s,
-                          d.delta,
-                          pointer: window.rect.topLeft + d.localPosition,
-                          altPressed: HardwareKeyboard.instance.isAltPressed,
-                        ),
-                        onPanEnd: (_) => windows.endMove(s),
-                        onPanCancel: () => windows.endMove(s),
-                        onDoubleTap: () => windows.toggleMaximize(s),
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.move,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            height: 44,
-                            padding: EdgeInsets.only(left: ax.space.md + 2, right: ax.space.xs),
-                            decoration: BoxDecoration(
-                              color: focused ? c.accent.withValues(alpha: 0.06) : Colors.transparent,
-                              border: Border(bottom: BorderSide(color: focused ? c.accent.withValues(alpha: 0.20) : c.border)),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(axSectionIcons[s], size: 16, color: focused ? c.accent : c.textMuted),
-                                SizedBox(width: ax.space.sm),
-                                Expanded(
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: ax.typo.label.copyWith(
-                                      color: focused ? c.text : c.textMuted,
-                                      fontSize: 13,
-                                      fontWeight: focused ? FontWeight.w600 : FontWeight.w500,
+                      if (!unifiedBrowserHeader)
+                        GestureDetector(
+                          onPanStart: onDragStart,
+                          onPanUpdate: onDragUpdate,
+                          onPanEnd: (_) => onDragEnd(),
+                          onPanCancel: onDragEnd,
+                          onDoubleTap: onDoubleTap,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.move,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              height: 36,
+                              padding: EdgeInsets.symmetric(horizontal: ax.space.md),
+                              decoration: BoxDecoration(
+                                color: focused ? c.glass.withValues(alpha: 0.24) : Colors.transparent,
+                                border: Border(
+                                  bottom: BorderSide(color: c.glassBorder.withValues(alpha: focused ? 0.55 : 0.28)),
+                                ),
+                              ),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(alignment: Alignment.centerLeft, child: trafficLights),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 72),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(axSectionIcons[s], size: 14, color: focused ? c.accent : c.textMuted),
+                                        SizedBox(width: ax.space.xs + 2),
+                                        Flexible(
+                                          child: Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: ax.typo.label.copyWith(
+                                              color: focused ? c.text : c.textMuted,
+                                              fontSize: 12.5,
+                                              letterSpacing: 0.1,
+                                              fontWeight: focused ? FontWeight.w600 : FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                                _WinButton(icon: Icons.remove, tooltip: 'Minimise $label', onTap: () => windows.minimize(s)),
-                                _WinButton(
-                                  icon: window.maximized ? Icons.filter_none : Icons.crop_square,
-                                  tooltip: window.maximized ? 'Restore $label' : 'Maximise $label',
-                                  onTap: () => windows.toggleMaximize(s),
-                                ),
-                                _WinButton(icon: Icons.close, tooltip: 'Close $label', onTap: () => windows.close(s)),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       Expanded(
                         child: AnimatedOpacity(
                           duration: const Duration(milliseconds: 140),
                           opacity: focused ? 1.0 : 0.90,
-                          child: DesktopWindowScope(inWindow: true, child: child),
+                          child: DesktopWindowScope(
+                            inWindow: true,
+                            chrome: unifiedBrowserHeader
+                                ? DesktopWindowChrome(
+                                    trafficLights: trafficLights,
+                                    onDragStart: onDragStart,
+                                    onDragUpdate: onDragUpdate,
+                                    onDragEnd: onDragEnd,
+                                    onDoubleTap: onDoubleTap,
+                                  )
+                                : null,
+                            child: child,
+                          ),
                         ),
                       ),
                     ],
@@ -2174,23 +2206,109 @@ class _DockSplitterHandleState extends State<_DockSplitterHandle> {
   }
 }
 
-class _WinButton extends StatelessWidget {
-  const _WinButton({required this.icon, required this.tooltip, required this.onTap});
+class _TrafficLights extends StatefulWidget {
+  const _TrafficLights({
+    required this.label,
+    required this.focused,
+    required this.maximized,
+    required this.onClose,
+    required this.onMinimize,
+    required this.onMaximize,
+  });
+
+  final String label;
+  final bool focused;
+  final bool maximized;
+  final VoidCallback onClose;
+  final VoidCallback onMinimize;
+  final VoidCallback onMaximize;
+
+  @override
+  State<_TrafficLights> createState() => _TrafficLightsState();
+}
+
+class _TrafficLightsState extends State<_TrafficLights> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ax.colors;
+    final active = widget.focused || _hover;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TrafficDot(
+            color: active ? const Color(0xFFFF5F57) : c.glassBorder,
+            icon: Icons.close_rounded,
+            showIcon: _hover,
+            tooltip: 'Close ${widget.label}',
+            onTap: widget.onClose,
+          ),
+          const SizedBox(width: 8),
+          _TrafficDot(
+            color: active ? const Color(0xFFFEBC2E) : c.glassBorder,
+            icon: Icons.remove_rounded,
+            showIcon: _hover,
+            tooltip: 'Minimise ${widget.label}',
+            onTap: widget.onMinimize,
+          ),
+          const SizedBox(width: 8),
+          _TrafficDot(
+            color: active ? const Color(0xFF28C840) : c.glassBorder,
+            icon: widget.maximized ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+            showIcon: _hover,
+            tooltip: widget.maximized ? 'Restore ${widget.label}' : 'Maximise ${widget.label}',
+            onTap: widget.onMaximize,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrafficDot extends StatelessWidget {
+  const _TrafficDot({required this.color, required this.icon, required this.showIcon, required this.tooltip, required this.onTap});
+
+  final Color color;
   final IconData icon;
+  final bool showIcon;
   final String tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.ax.colors;
-    return IconButton(
-      onPressed: onTap,
-      tooltip: tooltip,
-      icon: Icon(icon, size: 16),
-      color: c.textMuted,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-      padding: EdgeInsets.zero,
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 12,
+                height: 12,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.black.withValues(alpha: 0.16), width: 0.5),
+                ),
+                child: showIcon ? Icon(icon, size: 8, color: Colors.black.withValues(alpha: 0.72)) : null,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
