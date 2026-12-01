@@ -7,17 +7,21 @@ import 'package:provider/provider.dart';
 import 'package:archangel/data/app_state.dart';
 import 'package:archangel/services/admin_mode_service.dart';
 import 'package:archangel/services/archangeld_connection.dart';
+import 'package:archangel/services/browser_service.dart';
 import 'package:archangel/services/containers_service.dart';
 import 'package:archangel/services/devices_service.dart';
 import 'package:archangel/services/devops_service.dart';
 import 'package:archangel/services/files_service.dart';
 import 'package:archangel/services/local_kv_store.dart';
 import 'package:archangel/services/monitoring_service.dart';
+import 'package:archangel/services/prefs_sync_service.dart';
 import 'package:archangel/services/update_check_service.dart';
+import 'package:archangel/services/wallpaper_service.dart';
 import 'package:archangel/services/wireguard_controller.dart';
 import 'package:archangel/services/server_registry.dart';
 import 'package:archangel/ui/shell/archangel_shell.dart';
 import 'package:archangel/ui/shell/desktop_prefs.dart';
+import 'package:archangel/ui/shell/desktop_session.dart';
 import 'package:archangel/ui/theme.dart';
 
 /// Pumps [ArchangelShell] directly, wrapped in the same providers
@@ -33,6 +37,10 @@ Future<AppState> pumpAppShell(
   Future<void> Function(ServerRegistry registry)? seedRegistry,
   AxLayout layout = AxLayout.simple,
   DesktopPrefs? desktopPrefs,
+  ArchangeldConnection? backend,
+  BrowserService? browser,
+  WallpaperService? wallpaper,
+  DeskSessionStore? sessionStore,
 }) async {
   final registry = ServerRegistry();
   final appState = AppState();
@@ -57,9 +65,14 @@ Future<AppState> pumpAppShell(
         ChangeNotifierProvider<ServerRegistry>.value(value: registry),
         ChangeNotifierProvider<DesktopPrefs>.value(value: desktopPrefs ?? DesktopPrefs()),
         ChangeNotifierProvider(create: (_) => WireGuardController()),
-        ChangeNotifierProvider(create: (_) => ArchangeldConnection()),
+        ChangeNotifierProvider<ArchangeldConnection>.value(value: backend ?? ArchangeldConnection()),
+        // No transport and no timers: the shell never syncs in tests.
+        ChangeNotifierProvider(create: (_) => PrefsSyncService(debounce: null, pollInterval: null)),
         ChangeNotifierProvider(create: (_) => MonitoringService()),
         ChangeNotifierProvider(create: (_) => FilesService()),
+        if (wallpaper != null) ChangeNotifierProvider<WallpaperService>.value(value: wallpaper),
+        if (sessionStore != null) Provider<DeskSessionStore>.value(value: sessionStore),
+        ChangeNotifierProvider<BrowserService>.value(value: browser ?? BrowserService()),
         ChangeNotifierProvider(create: (_) => ContainersService()),
         ChangeNotifierProvider(create: (_) => DevopsService()),
         ChangeNotifierProvider(create: (_) => DevicesService()),

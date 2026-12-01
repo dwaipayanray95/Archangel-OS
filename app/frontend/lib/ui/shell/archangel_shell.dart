@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +24,7 @@ import '../components/confirm_dialog.dart';
 import '../theme.dart';
 import 'desktop_mode.dart';
 import 'desktop_prefs.dart';
+import 'desktop_session.dart';
 import 'destinations.dart';
 import 'more_page.dart';
 import 'server_switcher.dart';
@@ -90,9 +93,37 @@ class _ArchangelShellState extends State<ArchangelShell> {
   String? _lastPollKey;
   late ArchangeldConnection _backend;
 
+  /// Remembers which screens were open (null in a bare shell: Desktop mode
+  /// then always opens its first layout).
+  DeskSessionStore? _sessionStore;
+  DeskSession? _restored;
+  bool _sessionReady = true;
+
+  /// The section changed while the session was still loading: once it is in
+  /// (and there was none to restore) the first layout raises that section.
+  bool _sectionSyncPending = false;
+
+  /// Saving starts once the first layout (or the restored one) has settled,
+  /// so the launch itself is never written down as the person's choice.
+  bool _sessionArmed = false;
+
   @override
   void initState() {
     super.initState();
+    try {
+      _sessionStore = context.read<DeskSessionStore>();
+    } catch (_) {
+      _sessionStore = null;
+    }
+    final store = _sessionStore;
+    if (store != null) {
+      _sessionReady = false;
+      store.load().catchError((_) => null).then((session) {
+        _restored = session;
+        _sessionReady = true;
+        if (mounted) setState(() {});
+      });
+    }
     _backend = context.read<ArchangeldConnection>();
     _hadServer = _backend.isPaired;
     _lastPairing = _backend.pairingGeneration;
@@ -155,6 +186,11 @@ class _ArchangelShellState extends State<ArchangelShell> {
 
   void _onDeskChanged() {
     if (mounted) setState(() {});
+    // Remember the screens, but not mid-drag (one write when it ends).
+    final store = _sessionStore;
+    if (store != null && _sessionArmed && !_desk.windows.any((w) => w.isDragging)) {
+      unawaited(store.save(DeskSession(open: _desk.openOrder, geometry: _desk.geometry)));
+    }
   }
 
   Widget _destination(AxSection s) {
@@ -237,13 +273,27 @@ class _ArchangelShellState extends State<ArchangelShell> {
         if (desktop) {
           final r = prefs.reserve;
           _desk.fitTo(Size(constraints.maxWidth - r.horizontal, constraints.maxHeight - kDeskTopBarHeight - r.vertical));
-          _desk.ensureDefaults(rightInset: prefs.showWidget ? kDeskWidgetWidth + 24 : 0);
+          // With a session store, wait for it to answer so the first layout
+          // is the restored one (a moment of empty desk at most).
+          if (_sessionReady) _desk.ensureDefaults(rightInset: prefs.showWidget ? kDeskWidgetWidth + 24 : 0, session: _restored);
+          if (sectionChanged && !_sessionReady) _sectionSyncPending = true;
           // Navigating from inside a screen (e.g. Home's quick actions)
-          // opens or raises that window.
-          if (sectionChanged && app.section != _desk.front) {
+          // opens or raises that window. (Not at launch over a restored
+          // session: its own order stands.)
+          final syncSection = _sessionReady && (sectionChanged || (_sectionSyncPending && _restored == null));
+          if (_sessionReady) _sectionSyncPending = false;
+          if (syncSection && app.section != _desk.front) {
             final target = app.section;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && app.section == target && _desk.front != target) _desk.open(target);
+            });
+          }
+          if (_sessionReady && !_sessionArmed) {
+            // After the frame, so the first layout's own raise of Home is in.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || _sessionArmed) return;
+              _sessionArmed = true;
+              _sessionStore?.markSaved(DeskSession(open: _desk.openOrder, geometry: _desk.geometry));
             });
           }
           visible = _desk.visible;

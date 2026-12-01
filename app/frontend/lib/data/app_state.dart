@@ -1,16 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/local_kv_store.dart';
+import '../services/prefs_sync_service.dart';
 import '../services/sound_effects.dart';
 import '../services/window_service.dart';
 import '../ui/theme.dart';
 
-const _kThemeModeKey = 'appearance_theme_mode';
-const _kAccentKey = 'appearance_accent';
-const _kLayoutKey = 'appearance_layout';
-const _kUiScaleKey = 'appearance_ui_scale';
-const _kFullScreenKey = 'appearance_full_screen';
-const _kStartupSoundKey = 'appearance_startup_sound';
+const _kThemeModeKey = kPrefThemeMode;
+const _kAccentKey = kPrefAccent;
+const _kLayoutKey = kPrefLayout;
+const _kUiScaleKey = kPrefUiScale;
+const _kFullScreenKey = kPrefFullScreen;
+const _kStartupSoundKey = kPrefStartupSound;
 const _kSoundEffectsKey = 'appearance_sound_effects';
 
 /// UI canvas scaling on desktop/wide displays.
@@ -26,22 +27,26 @@ enum AxUiScale {
   static AxUiScale fromName(String? name) => AxUiScale.values.firstWhere((s) => s.name == name, orElse: () => AxUiScale.default80);
 }
 
-/// The app's destinations, in navigation order. On phones the last three
-/// live behind the "More" tab.
-enum AxSection { home, apps, files, terminal, activity, services, settings }
+/// The app's destinations, in navigation order. On phones everything after
+/// Terminal lives behind the "More" tab.
+///
+/// Sections are saved by name (never by index), and the phone bottom bar
+/// uses the first four positions, so new destinations go after `terminal`.
+enum AxSection { home, apps, files, terminal, browser, activity, services, settings }
 
 const axSectionLabels = <AxSection, String>{
   AxSection.home: 'Home',
   AxSection.apps: 'Apps',
   AxSection.files: 'Files',
   AxSection.terminal: 'Terminal',
+  AxSection.browser: 'Browser',
   AxSection.activity: 'Activity',
   AxSection.services: 'Services',
   AxSection.settings: 'Settings',
 };
 
 /// Destinations shown under "More" on phones.
-const axMoreSections = <AxSection>[AxSection.activity, AxSection.services, AxSection.settings];
+const axMoreSections = <AxSection>[AxSection.browser, AxSection.activity, AxSection.services, AxSection.settings];
 
 /// How the app is laid out on wide screens. Phones always use [simple].
 ///
@@ -60,6 +65,15 @@ const kDefaultThemeMode = ThemeMode.system;
 /// Kept deliberately simple (ChangeNotifier) — this is a single-user app
 /// with no need for a heavier state management layer yet.
 class AppState extends ChangeNotifier {
+  /// With a [sync], appearance writes go through it (so the synced ones
+  /// reach the server) and the server's changes land back here. Without one
+  /// the values are only stored on this device, as before.
+  AppState({PrefsSyncService? sync}) : _sync = sync {
+    sync?.applier = _applySynced;
+  }
+
+  final PrefsSyncService? _sync;
+
   AxSection _section = AxSection.home;
   AxSection get section => _section;
   set section(AxSection s) {
@@ -202,7 +216,27 @@ class AppState extends ChangeNotifier {
   }
 
   void _save(String key, String value) {
-    LocalKvStore.instance.write(key, value).catchError((_) {});
+    final sync = _sync;
+    (sync != null ? sync.setLocal(key, value) : LocalKvStore.instance.write(key, value)).catchError((_) {});
+  }
+
+  /// Takes values the server changed (a null value means the default). Does
+  /// not save: the sync service already stored them.
+  void _applySynced(Map<String, String?> changes) {
+    for (final e in changes.entries) {
+      final v = e.value;
+      switch (e.key) {
+        case _kThemeModeKey:
+          _themeMode = v == null ? kDefaultThemeMode : ThemeMode.values.firstWhere((m) => m.name == v, orElse: () => kDefaultThemeMode);
+        case _kAccentKey:
+          _accentChoice = v == null ? AxAccent.halo : AxAccent.fromName(v);
+        case _kStartupSoundKey:
+          _startupSound = v == null ? _defaultStartupSound() : v == 'true';
+        case _kLayoutKey:
+          _layout = v == null ? AxLayout.desktop : AxLayout.values.firstWhere((l) => l.name == v, orElse: () => AxLayout.desktop);
+      }
+    }
+    notifyListeners();
   }
 
   bool _locked = true;

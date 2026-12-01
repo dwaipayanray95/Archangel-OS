@@ -304,6 +304,95 @@ button{font-family:inherit;color:inherit}
 .sheet-snips .snip code{color:var(--accent)}
 .sheet-snips .snip:hover{background:var(--sunk)}
 
+/* ───── browser ───── */
+.br{gap:8px}
+.br-chrome{display:flex;flex-direction:column;gap:6px;flex:none}
+.br-strip{display:flex;align-items:center;gap:4px;min-width:0}
+.br-tabs{display:flex;gap:4px;overflow-x:auto;min-width:0;padding:2px;scrollbar-width:none}
+.br-tab{display:flex;align-items:center;flex:0 1 220px;min-width:120px;max-width:220px;height:32px;box-sizing:border-box;border-radius:999px;border:1px solid transparent;color:var(--muted)}
+.br-tab:hover{background:var(--sunk)}
+.br-tab[aria-selected="true"]{background:var(--glass-2);border-color:var(--line);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.br-tab-main{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 4px 0 11px;border:0;background:none;color:inherit;font:500 12.5px var(--f-ui);text-align:left;cursor:pointer}
+.br-tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-x{width:22px;height:22px;margin-right:6px;border-radius:50%;border:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer;opacity:0;flex:none}
+.br-tab:hover .br-x,.br-tab:focus-within .br-x,.br-tab[aria-selected="true"] .br-x{opacity:1}
+.br-x:hover{background:var(--sunk)}
+.br-fav{width:18px;height:18px;border-radius:6px;flex:none;display:inline-flex;align-items:center;justify-content:center;font:700 10.5px var(--f-ui);background:var(--accent-wash);color:var(--accent)}
+.br-fav.t2{background:var(--info-wash);color:var(--info)}
+.br-fav.t3{background:var(--ok-wash);color:var(--ok)}
+.br-fav.t4{background:var(--warn-wash);color:var(--warn)}
+.br-fav.t5{background:var(--sunk);color:var(--text)}
+.br-row{display:flex;align-items:center;gap:4px;min-width:0}
+.br-row2{justify-content:space-between;gap:0}
+.br-row .ibtn{width:44px;height:44px;border-radius:12px}
+.br .ibtn:disabled{opacity:.4;cursor:not-allowed}
+.br .ibtn:disabled:hover{background:transparent;color:var(--muted)}
+.br-more{position:relative;flex:none}
+.br-menu{right:0;top:48px}
+.br-omni{flex:1;min-width:0;height:44px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 5px 0 16px;border-radius:999px;border:1px solid var(--line-2);background:var(--glass-2);font-family:var(--f-mono)}
+.br-omni:focus-within{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.br-ns{height:24px;padding:0 8px;font-size:11.5px}
+.br-inw{position:relative;flex:1;min-width:0;height:100%}
+.br-url{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;padding:0;border:0;background:transparent;outline:none;color:transparent;caret-color:var(--text);font:400 13px var(--f-mono);text-overflow:ellipsis}
+.br-url::placeholder{color:var(--muted);opacity:1}
+.br-omni:focus-within .br-url{color:var(--text)}
+.br-disp{position:absolute;left:0;right:0;top:0;font:400 13px/42px var(--f-mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.br-disp b{font-weight:400;color:var(--text)}
+.br-omni:focus-within .br-disp{display:none}
+.br-omni .br-star{width:34px;height:34px;border-radius:50%}
+.br-star.on{color:var(--accent)}
+.br-count{min-width:52px;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line-2);background:var(--glass-2);color:var(--text);font:600 13px var(--f-mono);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.br-count:hover{border-color:var(--accent)}
+.br-prog{height:2px;flex:none;margin-top:-4px;border-radius:2px}
+.br-prog>i{display:block;height:100%;border-radius:2px;background:var(--accent);transition:width .35s ease}
+.device.rm .br-prog>i{transition:none}
+.br-page{flex:1 1 auto;min-width:0;min-height:140px;display:flex;flex-direction:column;overflow:auto;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%)}
+.br-state{margin:auto;max-width:520px;padding:28px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.br-state .tile{width:56px;height:56px;border-radius:18px}
+.br-state .tile.bad{background:var(--bad-wash);color:var(--bad)}
+.br-state .p{text-align:center}
+.br-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}
+.br-note{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--sunk);max-width:440px;box-sizing:border-box}
+.br-note .p{text-align:left}
+.br-day{padding:10px 16px 4px;font:600 12px var(--f-ui);color:var(--muted)}
+.br-trow{min-height:54px;padding:0 6px 0 16px;gap:4px}
+.br-trow-main{flex:1;min-width:0;height:54px;display:flex;align-items:center;gap:12px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.br-lst{overflow:auto;flex:0 1 auto;min-height:0}
+/* the page itself is somebody else's website: it keeps its own colours in both themes */
+.br-site{--s-bg:#FBFAF7;--s-fg:#1B1F2A;--s-mut:#586070;--s-line:#E7E4DC;--s-card:#FFFFFF;--s-acc:#2457C5;flex:1 0 auto;display:flex;flex-direction:column;background:var(--s-bg);color:var(--s-fg);font-family:var(--f-ui)}
+.br-site.bs-dk{--s-bg:#0E1A24;--s-fg:#EAF1F7;--s-mut:#9FB2C3;--s-line:#223445;--s-card:#14263A}
+.bs-top{display:flex;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--s-line);background:var(--s-card)}
+.bs-logo{width:28px;height:28px;border-radius:8px;background:var(--s-acc);color:#fff;font:700 14px var(--f-ui);display:flex;align-items:center;justify-content:center;flex:none}
+.bs-top b{font-size:15px;white-space:nowrap}
+.bs-top nav{display:flex;gap:18px;margin-left:auto;font-size:13px;color:var(--s-mut);white-space:nowrap;overflow:hidden}
+.bs-burger{margin-left:auto;color:var(--s-mut);display:flex}
+.bs-hero{margin:20px 22px 0;padding:34px 28px;border-radius:16px;background:linear-gradient(135deg,var(--s-acc),#101826);color:#fff;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.bs-dk .bs-hero{background:linear-gradient(135deg,#1C4466,#0B1620)}
+.bs-hero h1{margin:0;font:700 28px/1.15 var(--f-ui);letter-spacing:-.02em;text-wrap:balance}
+.bs-hero p{margin:0;max-width:52ch;font-size:15px;line-height:1.55;color:rgba(255,255,255,.9)}
+.bs-cta{display:inline-flex;align-items:center;height:38px;padding:0 18px;border-radius:999px;background:#fff;color:#101826;font:600 13px var(--f-ui)}
+.bs-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 22px}
+.bs-card{display:flex;flex-direction:column;gap:4px;padding:12px;border-radius:14px;border:1px solid var(--s-line);background:var(--s-card)}
+.bs-card i{display:block;height:64px;margin-bottom:6px;border-radius:10px;background:linear-gradient(135deg,var(--s-acc),transparent);opacity:.4}
+.bs-card:nth-child(2) i{background:linear-gradient(200deg,var(--s-acc),transparent)}
+.bs-card:nth-child(3) i{background:linear-gradient(60deg,var(--s-acc),transparent)}
+.bs-card b{font-size:14px}
+.bs-card span{font-size:12.5px;color:var(--s-mut)}
+.bs-foot{margin-top:auto;padding:16px 22px;border-top:1px solid var(--s-line);font-size:12px;color:var(--s-mut)}
+.bs-q{margin:16px 22px 6px;height:40px;padding:0 16px;display:flex;align-items:center;border-radius:999px;border:1px solid var(--s-line);background:var(--s-card);font-size:14px}
+.bs-res{display:flex;flex-direction:column;gap:2px;padding:10px 22px}
+.bs-res u{text-decoration:none;font:12px var(--f-mono);color:var(--s-mut)}
+.bs-res b{font-size:16px;color:var(--s-acc)}
+.bs-res p{margin:0;max-width:70ch;font-size:13px;line-height:1.5;color:var(--s-mut)}
+@container (max-width: 560px){
+  .bs-top{padding:12px 14px}
+  .bs-hero{margin:14px 14px 0;padding:24px 18px}
+  .bs-hero h1{font-size:22px}
+  .bs-cards{margin:14px}
+  .bs-q{margin-left:14px;margin-right:14px}
+  .bs-res{padding:10px 14px}
+}
+
 /* ───── phone shell ───── */
 .ph{position:absolute;inset:0;display:flex;flex-direction:column}
 .ph-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:56px 18px 8px;min-height:44px}
@@ -518,6 +607,13 @@ button{font-family:inherit;color:inherit}
     <button type="button" data-p="theme" data-v="system">Auto</button>
     <button type="button" data-p="theme" data-v="light">Pearl</button>
     <button type="button" data-p="theme" data-v="dark">Dawn</button></div></div>
+  <div class="pgroup"><span class="lbl">Browser</span><div class="pseg" id="pBrowser">
+    <button type="button" data-p="brstate" data-v="page">Page</button>
+    <button type="button" data-p="brstate" data-v="new">New tab</button>
+    <button type="button" data-p="brstate" data-v="http">Not secure</button>
+    <button type="button" data-p="brstate" data-v="error">Error</button>
+    <button type="button" data-p="brstate" data-v="blocked">Blocked</button>
+    <button type="button" data-p="brstate" data-v="offline">Offline</button></div></div>
   <div class="pgroup">
     <button type="button" class="pbtn" data-p="boot" data-v="first">First launch</button>
     <button type="button" class="pbtn" data-p="boot" data-v="short">Later launch</button>
@@ -579,7 +675,13 @@ const ICON = {
   sidebar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   circle:'<circle cx="12" cy="12" r="8"/>',
   backup:'<path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  fwd:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  star:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  starFill:'<path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  cloudOff:'<path d="M7 18a4 4 0 0 1-.6-8 6 6 0 0 1 11.6 1.5A3.5 3.5 0 0 1 17.5 18z"/><path d="M4 4l16 16"/>',
+  wifiOff:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M4 4l16 16"/>'
 };
 const ic = (n, s = 20, c = '') => `<svg class="ic ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ''}</svg>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -589,7 +691,7 @@ const WM = '<span class="wm">Archangel<span>OS</span></span>';
 const DEV = { phone:{w:390,h:844}, tablet:{w:1180,h:820}, mac:{w:1280,h:800} };
 const NAV = [
   {id:'home',label:'Home',icon:'home'},{id:'apps',label:'Apps',icon:'apps'},{id:'files',label:'Files',icon:'files'},
-  {id:'terminal',label:'Terminal',icon:'terminal'},{id:'activity',label:'Activity',icon:'activity'},
+  {id:'terminal',label:'Terminal',icon:'terminal'},{id:'browser',label:'Browser',icon:'globe'},{id:'activity',label:'Activity',icon:'activity'},
   {id:'services',label:'Services',icon:'services'},{id:'settings',label:'Settings',icon:'settings'}
 ];
 const NAVI = Object.fromEntries(NAV.map(n => [n.id, n]));
@@ -712,7 +814,7 @@ const S = {
     {n:'tmux',d:'Keeps terminal sessions alive',cpu:0.0,mem:6}
   ],
   desk:{wins:[], z:20, launcher:false, q:''},
-  prefs:{dockPos:'bottom', dockSize:'medium', autohide:false, pinned:['home','apps','files','terminal','activity','services','settings'], wall:'halo', widget:true},
+  prefs:{dockPos:'bottom', dockSize:'medium', autohide:false, pinned:['home','apps','files','terminal','browser','activity','services','settings'], wall:'halo', widget:true},
   menu:null,
   locked:false, lockOnStart:true, lock:{busy:null, err:null},
   modal:null
@@ -912,6 +1014,203 @@ function vTerm(ctx){
   </section></div>`;
 }
 
+/* ───────────── browser ───────────── */
+/* Fake sites. Pages open on this device, so nothing here touches the server. */
+const BR_SITES = [
+  {host:'harbourandpine.com', name:'Harbour & Pine', title:'Weekend kayak hire · Harbour & Pine', f:'', c:'#1F6F6B', nav:['Hire','Routes','Prices','Contact'],
+    h:'Paddle the estuary this weekend', p:'Single and double kayaks, lifejackets and a dry bag included. Book by Thursday for Saturday launches from the old boathouse.', cta:'Book a kayak',
+    cards:[['Single kayak','$22 · 3 hours'],['Double kayak','$34 · 3 hours'],['Sunset paddle','Saturday, 6:30 pm · 8 places']]},
+  {host:'fernwoodkitchen.com', name:'Fernwood Kitchen', title:'Sourdough for beginners · Fernwood Kitchen', f:'t4', c:'#A14A12', nav:['Recipes','Techniques','Pantry','About'],
+    h:'Sourdough for beginners', p:'A forgiving loaf with a crisp crust and an open crumb. You need flour, water, salt and a starter that doubles in about six hours.', cta:'Read the recipe',
+    cards:[['Make a starter','Day 1 to day 7'],['The first bake','4 hours, mostly waiting'],['Why is it dense?','Five common fixes']]},
+  {host:'tidewatch.net', name:'Tidewatch', title:'Tide times and forecast · Tidewatch', f:'t2', c:'#5AB0FF', dk:true, nav:['Tides','Forecast','Harbours','Alerts'],
+    h:'Tide times for the south coast', p:'Hourly heights, wind and swell for 300 harbours, updated every ten minutes.', cta:'Choose a harbour',
+    cards:[['High water','11:42 · 4.6 m'],['Low water','17:55 · 0.8 m'],['Wind','Westerly 12 knots']]},
+  {host:'northlinerail.co', name:'Northline Rail', title:'Timetables and tickets · Northline Rail', f:'t3', c:'#24508F', nav:['Journey planner','Tickets','Disruptions'],
+    h:'Plan your journey', p:'Live departures, advance fares and seat reservations for every Northline route.', cta:'Find a train',
+    cards:[['Next from Harbour Central','10:42 · Platform 3'],['Service updates','No delays on the coast line'],['Railcards','A third off most fares']]},
+  {host:'maplewoodlibrary.org', name:'Maplewood Library', title:'Opening hours and new books · Maplewood Library', f:'t5', c:'#3B6B3A', nav:['Catalogue','Events','Visit us'],
+    h:'Open late on Thursdays', p:'Borrow books, films and board games, or book a quiet desk for the evening.', cta:'See opening hours',
+    cards:[['New this week','42 books'],['Story time','Saturdays, 10:30 am'],['Study desks','Book up to 3 hours']]},
+  {host:'quillnotes.app', name:'Quill Notes', title:'Notes that stay yours · Quill Notes', f:'', c:'#5B3FA8', nav:['Features','Pricing','Help'],
+    h:'Notes that stay yours', p:'A calm place to write things down. Everything is saved on your own devices first.', cta:'Download Quill',
+    cards:[['Write','Plain text and checklists'],['Find','Search that is instant'],['Keep','Export any time']]}
+];
+const BR_QUICK = ['blocked', 'new', 'offline', 'blank'];   // states that show at once, with no loading
+const brCap = h => { const w = String(h).split('.')[0].replace(/[-_]+/g, ' '); return w.charAt(0).toUpperCase() + w.slice(1); };
+const brHue = h => ['', 't2', 't3', 't4', 't5'][[...h].reduce((a, c) => a + c.charCodeAt(0), 0) % 5];
+const brTab = () => S.br.tabs.find(x => x.id === S.br.active) || S.br.tabs[0];
+const brCur = t => t.h[t.i];
+
+/* What the omnibox does with what you type (spec: "Omnibox behaviour"). */
+function brResolve(raw){
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return {kind:'new', url:'', host:'', title:'New tab', disp:['', '']};
+  let url = s;
+  const m = s.match(/^([a-z][a-z0-9+.-]*):(?!\d+(?:\/|$))/i);
+  if (m){
+    if (s.toLowerCase() === 'about:blank') return {kind:'blank', url:s, host:'', title:'Blank page', disp:[s, '']};
+    const sch = m[1].toLowerCase();
+    if (sch !== 'https' && sch !== 'http') return {kind:'blocked', url:s, host:'', title:'Blocked link', disp:['', s]};
+  } else if (/\s/.test(s) || !s.includes('.')) url = 'https://duckduckgo.com/?q=' + encodeURIComponent(s);
+  else url = 'https://' + s;
+  let u;
+  try { u = new URL(url); } catch (err) { return {kind:'error', url, host:'', title:url, msg:"That address doesn't exist.", disp:['', url], f:'', letter:'?'}; }
+  const host = u.hostname.replace(/^www\./, ''), path = (u.pathname === '/' ? '' : u.pathname) + u.search;
+  const site = BR_SITES.find(x => x.host === host);
+  const e = {kind:'page', url:u.href, host, path, secure:u.protocol === 'https:', title:site ? site.title : brCap(host), disp:[host, path], f:site ? site.f : brHue(host), letter:(site ? site.name : host).charAt(0).toUpperCase()};
+  if (host === 'duckduckgo.com' && u.searchParams.get('q')){ e.q = u.searchParams.get('q'); e.title = e.q + ' at DuckDuckGo'; }
+  if (/\.(invalid|con|cmo)$/.test(host)){ e.kind = 'error'; e.title = host; e.msg = "That address doesn't exist."; }
+  else if (/expired|badcert/.test(host)){ e.kind = 'error'; e.title = host; e.msg = "That site's security certificate isn't valid."; }
+  else if (/slow|timeout/.test(host)){ e.kind = 'error'; e.title = host; e.msg = 'The connection timed out.'; }
+  return e;
+}
+const brMk = (id, url) => ({id, h:[brResolve(url)], i:0, prog:null});
+function brInit(){
+  const hv = (url, day, time) => Object.assign(brResolve(url), {day, time});
+  const b1 = brMk('b1', 'https://tidewatch.net/south-coast');
+  b1.h.push(brResolve('https://harbourandpine.com/hire')); b1.i = 1;
+  return {view:'page', active:'b1', n:3, q:'', menu:false,
+    tabs:[b1, brMk('b2', 'https://fernwoodkitchen.com/bread/sourdough'), brMk('b3', '')],
+    marks:[brResolve('https://fernwoodkitchen.com/bread/sourdough'), brResolve('https://tidewatch.net/south-coast'), brResolve('https://maplewoodlibrary.org/hours')],
+    hist:[hv('https://harbourandpine.com/hire', 'Today', '10:42'), hv('https://fernwoodkitchen.com/bread/sourdough', 'Today', '09:15'), hv('https://tidewatch.net/south-coast', 'Today', '08:50'),
+      hv('https://northlinerail.co/timetables', 'Yesterday', '21:30'), hv('https://maplewoodlibrary.org/hours', 'Yesterday', '13:05'),
+      hv('https://duckduckgo.com/?q=how+to+store+sourdough', 'Mon 2 Nov', '19:48'), hv('https://quillnotes.app/', 'Mon 2 Nov', '11:12')]};
+}
+/* Which of the prototype-bar states the active tab is showing. */
+function brKind(){ const e = brCur(brTab()); return e.kind === 'page' ? (e.secure ? 'page' : 'http') : e.kind; }
+
+function brPush(t, e){ clearTimeout(T['br' + t.id]); t.prog = null; t.h = t.h.slice(0, t.i + 1); t.h.push(e); t.i = t.h.length - 1; }
+function brSet(t, v){ t.prog = v; dev.querySelectorAll('[data-br-prog]').forEach(el => { el.style.width = v + '%'; }); }
+function brVisit(t){
+  const e = brCur(t), h = S.br.hist;
+  if (e.kind !== 'page' || (h[0] && h[0].url === e.url)) return;
+  h.unshift(Object.assign({}, e, {day:'Today', time:clock()}));
+}
+function brLoad(t){
+  t.prog = 10; render();
+  later('br' + t.id, 240, () => { brSet(t, 48); later('br' + t.id, 380, () => { brSet(t, 82); later('br' + t.id, 420, () => { t.prog = null; brVisit(t); render(); }); }); });
+}
+function brSettle(t){ if (BR_QUICK.includes(brCur(t).kind)){ clearTimeout(T['br' + t.id]); t.prog = null; render(); } else brLoad(t); }
+function brGo(raw){
+  if (!raw || !String(raw).trim()) return;
+  const t = brTab();
+  brPush(t, brResolve(raw));
+  S.br.view = 'page'; S.br.menu = false;
+  brSettle(t);
+}
+function brDemo(v){
+  if (S.phase !== 'app'){ toast('Finish setup first, then try this.', 'info'); return; }
+  const U = {page:'https://fernwoodkitchen.com/bread/sourdough', http:'http://maplewoodlibrary.org/hours', error:'https://harbourandpine.con/hire', blocked:'file:///home/ray/notes.txt'};
+  nav('browser');
+  S.br.view = 'page'; S.br.menu = false;
+  const t = brTab();
+  if (U[v]) brGo(U[v]);
+  else if (v === 'new'){ if (brCur(t).kind !== 'new') brPush(t, brResolve('')); render(); }
+  else if (v === 'offline'){ brPush(t, Object.assign(brResolve('https://tidewatch.net/south-coast'), {kind:'offline'})); render(); }
+}
+
+function brFavHTML(e, spin){
+  if (spin) return ic('spinner', 16, 'spin');
+  if (e.kind === 'new' || e.kind === 'blank') return ic('globe', 16);
+  if (e.kind === 'blocked') return ic('lock', 16);
+  return `<span class="br-fav ${e.f || ''}">${esc(e.letter || '?')}</span>`;
+}
+function brMsg(icon, cls, title, body, actions){
+  return `<div class="br-state" role="status"><span class="tile ${cls}">${ic(icon, 28)}</span><h2 class="h1" style="font-size:22px">${title}</h2><p class="p">${body}</p><div class="row" style="justify-content:center">${actions}</div></div>`;
+}
+function brNew(){
+  return `<div class="br-state"><span class="tile">${ic('globe', 28)}</span><h2 class="h1" style="font-size:26px">Where to?</h2><p class="p">Type an address, or search. Pages open on this device.</p>
+    <div class="br-chips" role="group" aria-label="Most visited">${BR_SITES.slice(0, 6).map(s => `<button type="button" class="btn sm" data-act="brgo" data-u="https://${s.host}/"><span class="br-fav ${s.f}">${esc(s.name.charAt(0))}</span>${esc(s.name)}</button>`).join('')}</div>
+    <div class="br-note" role="note"><span class="chip info">${ic('info', 14)}Work in progress</span><p class="p small">Pages open on this device, using this device's internet connection. Routing your browsing through your own server is coming.</p></div></div>`;
+}
+function brSite(e, narrow){
+  if (e.kind === 'blank') return '<div class="br-site"></div>';
+  if (e.q){
+    return `<article class="br-site"><header class="bs-top"><b>DuckDuckGo</b></header><div class="bs-q">${esc(e.q)}</div>
+      ${BR_SITES.slice(0, 4).map(s => `<div class="bs-res"><u>${s.host}</u><b>${esc(s.title)}</b><p>${esc(s.p)}</p></div>`).join('')}</article>`;
+  }
+  const s = BR_SITES.find(x => x.host === e.host) || {}, name = s.name || brCap(e.host);
+  const cards = s.cards || [['About us', 'Who we are and what we do'], ['Latest news', 'Updated this week'], ['Get in touch', 'We reply within a day']];
+  return `<article class="br-site ${s.dk ? 'bs-dk' : ''}" style="--s-acc:${s.c || '#2457C5'}">
+    <header class="bs-top"><span class="bs-logo">${esc(name.charAt(0))}</span><b>${esc(name)}</b>${narrow ? `<span class="bs-burger">${ic('more', 18)}</span>` : `<nav>${(s.nav || ['Home', 'About', 'Contact']).map(n => `<span>${n}</span>`).join('')}</nav>`}</header>
+    <section class="bs-hero"><h1>${esc(s.h || e.title)}</h1><p>${esc(s.p || 'This page is still being set up. Please check back soon.')}</p><span class="bs-cta">${esc(s.cta || 'Learn more')}</span></section>
+    <section class="bs-cards">${cards.map(c => `<div class="bs-card"><i></i><b>${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</section>
+    <footer class="bs-foot">© 2026 ${esc(name)} · Privacy · Terms</footer></article>`;
+}
+function brArea(t, e, narrow){
+  if (e.kind === 'new') return brNew();
+  if (e.kind === 'blocked') return brMsg('lock', 't4', "Archangel OS won't open that kind of link", 'It only opens web pages — addresses starting with http or https.', `<button type="button" class="btn primary" data-act="brback">Back</button>`);
+  if (e.kind === 'offline') return brMsg('wifiOff', 'bad', "You're not connected to the internet", 'Check your connection, then try again.', `<button type="button" class="btn primary" data-act="brreload">Try again</button>`);
+  if (e.kind === 'error'){
+    if (t.prog != null) return '';
+    return brMsg('cloudOff', 'bad', "Couldn't open this page", e.msg || 'Something went wrong loading that page.',
+      `<button type="button" class="btn primary" data-act="brreload">Try again</button>${t.i > 0 ? `<button type="button" class="btn" data-act="brback">Go back</button>` : ''}`);
+  }
+  return brSite(e, narrow);
+}
+function brChrome(t, e, narrow){
+  const b = S.br, n = b.tabs.length, atCap = n >= 12, loading = t.prog != null;
+  const btn = (act, icon, label, off) => `<button type="button" class="ibtn" data-act="${act}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${ic(icon, 20)}</button>`;
+  const back = btn('brback', 'back', 'Back', t.i < 1), fwd = btn('brfwd', 'fwd', 'Forward', t.i >= t.h.length - 1);
+  const reload = loading ? btn('brreload', 'x', 'Stop') : btn('brreload', 'restart', 'Reload', e.kind === 'new');
+  const marked = b.marks.some(m => m.url === e.url), ml = marked ? 'Remove bookmark' : 'Add bookmark';
+  const mark = `<button type="button" class="ibtn br-star ${marked ? 'on' : ''}" data-act="brmark" aria-label="${ml}" title="${ml}" ${e.kind === 'page' ? '' : 'disabled'}>${ic(marked ? 'starFill' : 'star', 18)}</button>`;
+  const ns = e.kind === 'page' && !e.secure ? `<span class="chip warn br-ns">${ic('warn', 13)}Not secure</span>` : '';
+  const omni = `<div class="br-omni">${ns}<div class="br-inw"><input class="br-url" type="text" value="${esc(e.url)}" placeholder="Search, or type an address" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="go"><span class="br-disp" aria-hidden="true"><b>${esc(e.disp[0])}</b>${esc(e.disp[1])}</span></div>${narrow ? '' : mark}</div>`;
+  const menu = b.menu ? `<div class="ctx br-menu" role="menu"><button type="button" role="menuitem" data-act="brview" data-v="history">${ic('clock', 16)}History</button><button type="button" role="menuitem" data-act="brview" data-v="bookmarks">${ic('star', 16)}Bookmarks</button></div>` : '';
+  const more = `<span class="br-more"><button type="button" class="ibtn" data-act="brmore" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="${b.menu}">${ic('more', 20)}</button>${menu}</span>`;
+  if (narrow){
+    const count = `<button type="button" class="br-count" data-act="brview" data-v="tabs" aria-label="${n} ${n === 1 ? 'tab' : 'tabs'} open" title="Tabs">${n}</button>`;
+    return `<div class="br-chrome"><div class="br-row">${omni}${reload}</div><div class="br-row br-row2">${back}${fwd}${mark}${count}${more}</div></div>`;
+  }
+  const tabs = b.tabs.map(x => {
+    const ex = brCur(x), sel = x.id === b.active;
+    return `<div class="br-tab" role="tab" aria-selected="${sel}"><button type="button" class="br-tab-main" data-act="brtab" data-id="${x.id}">${brFavHTML(ex, x.prog != null)}<span class="br-tt">${esc(ex.title)}</span></button><button type="button" class="br-x" data-act="brclose" data-id="${x.id}" aria-label="Close ${esc(ex.title)}" title="Close tab">${ic('x', 12)}</button></div>`;
+  }).join('');
+  const plus = `<button type="button" class="ibtn" data-act="brnew" aria-label="New tab" title="${atCap ? "That's as many tabs as Archangel OS keeps open." : 'New tab'}" ${atCap ? 'disabled' : ''}>${ic('plus', 18)}</button>`;
+  return `<div class="br-chrome"><div class="br-strip" role="tablist" aria-label="Tabs"><div class="br-tabs">${tabs}</div>${plus}</div><div class="br-row">${back}${fwd}${reload}${omni}${more}</div></div>`;
+}
+function brTabList(){
+  const b = S.br, n = b.tabs.length;
+  const rows = b.tabs.map(x => {
+    const ex = brCur(x);
+    return `<div class="li br-trow ${x.id === b.active ? 'sel' : ''}"><button type="button" class="br-trow-main" data-act="brtab" data-id="${x.id}">${brFavHTML(ex, x.prog != null)}<span class="grow"><span class="t">${esc(ex.title)}</span><span class="s mono">${esc(ex.host || (ex.kind === 'new' ? 'Nothing loaded yet' : ex.url))}</span></span></button><button type="button" class="ibtn" data-act="brclose" data-id="${x.id}" aria-label="Close ${esc(ex.title)}" title="Close tab">${ic('x', 18)}</button></div>`;
+  }).join('');
+  return `<div class="row"><button type="button" class="btn sm ghost" data-act="brview" data-v="page">${ic('chevL', 16)}Back to page</button><h1 class="h2" style="flex:1;min-width:80px">${n} ${n === 1 ? 'tab' : 'tabs'}</h1></div>
+    <section class="card list br-lst">${rows}</section>
+    <button type="button" class="btn primary block" data-act="brnew" ${n >= 12 ? `disabled title="That's as many tabs as Archangel OS keeps open."` : ''}>${ic('plus', 16)}New tab</button>`;
+}
+function brListHTML(kind){
+  const q = S.br.q.trim().toLowerCase(), src = kind === 'history' ? S.br.hist : S.br.marks;
+  const rows = src.map((x, i) => ({x, i})).filter(({x}) => !q || (x.title + ' ' + x.host).toLowerCase().includes(q));
+  if (!rows.length) return `<p class="p" style="padding:16px">${q ? 'Nothing matches “' + esc(S.br.q.trim()) + '”.' : kind === 'history' ? 'No pages yet. Pages you visit show up here.' : 'No bookmarks yet. Tap the star next to the address to keep a page.'}</p>`;
+  let last = '', out = '';
+  for (const {x, i} of rows){
+    if (kind === 'history' && x.day !== last){ last = x.day; out += `<div class="br-day">${esc(x.day)}</div>`; }
+    out += `<div class="li br-trow"><button type="button" class="br-trow-main" data-act="brgo" data-u="${esc(x.url)}">${brFavHTML(x)}<span class="grow"><span class="t">${esc(x.title)}</span><span class="s mono">${esc(x.host)}${kind === 'history' ? ' · ' + esc(x.time) : ''}</span></span></button><button type="button" class="ibtn" data-act="brdel" data-k="${kind}" data-i="${i}" aria-label="Remove ${esc(x.title)}" title="Remove">${ic('trash', 17)}</button></div>`;
+  }
+  return out;
+}
+function brFull(kind){
+  const hist = kind === 'history', lbl = hist ? 'history' : 'bookmarks';
+  return `<div class="row"><button type="button" class="btn sm ghost" data-act="brview" data-v="page">${ic('chevL', 16)}Browser</button><h1 class="h2" style="flex:1;min-width:100px">${hist ? 'History' : 'Bookmarks'}</h1>${hist ? `<button type="button" class="btn sm danger" data-act="brclearask">Clear history</button>` : ''}</div>
+    <label class="row" style="flex-wrap:nowrap;gap:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--glass-2)">${ic('search', 16)}<input class="br-filter" type="text" placeholder="Filter ${lbl}" aria-label="Filter ${lbl}" autocomplete="off" style="flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:14px var(--f-ui);outline:none" value="${esc(S.br.q)}"></label>
+    <section class="card list br-lst" data-br-list>${brListHTML(kind)}</section>`;
+}
+function vBrowser(ctx){
+  const b = S.br, t = brTab(), e = brCur(t);
+  const narrow = !!ctx.phone || (ctx.win ? ctx.w - 32 < 720 : !ctx.wide);
+  let inner;
+  if (b.view === 'history' || b.view === 'bookmarks') inner = brFull(b.view);
+  else if (b.view === 'tabs' && narrow) inner = brTabList();
+  else inner = brChrome(t, e, narrow)
+    + `<div class="br-prog" aria-hidden="true">${t.prog != null ? `<i data-br-prog style="width:${t.prog}%"></i>` : ''}</div>`
+    + `<div class="br-page" aria-label="Page">${brArea(t, e, narrow)}</div>`;
+  return `<div class="scr br" style="flex:1;min-height:0" aria-label="Browser">${inner}</div>`;
+}
+S.br = brInit();
+
 function chartPaths(k){
   const a = LIVE[k], n = a.length, max = LMAX[k];
   const pts = a.map((v, i) => `${(i*(300/(n-1))).toFixed(1)},${(80 - (v/max)*72 - 3).toFixed(1)}`);
@@ -1023,13 +1322,13 @@ function vSettings(ctx){
 }
 function vMore(){
   return `<div class="scr"><h1 class="h1">More</h1>
-    <section class="card list">${['activity','services','settings'].map(id => `<button type="button" class="li click" data-act="go" data-to="${id}"><span class="tile">${ic(NAVI[id].icon,18)}</span><span class="grow"><span class="t">${NAVI[id].label}</span><span class="s">${{activity:'Live charts and running programs',services:'Background helpers, schedules, web addresses',settings:'Servers, devices, Admin mode, updates'}[id]}</span></span>${ic('chevR',16)}</button>`).join('')}<button type="button" class="li click" data-act="lockscreen"><span class="tile">${ic('lock',18)}</span><span class="grow"><span class="t">Lock screen</span><span class="s">Go back to choosing a server</span></span>${ic('chevR',16)}</button></section>
+    <section class="card list">${['browser','activity','services','settings'].map(id => `<button type="button" class="li click" data-act="go" data-to="${id}"><span class="tile">${ic(NAVI[id].icon,18)}</span><span class="grow"><span class="t">${NAVI[id].label}</span><span class="s">${{browser:'Web pages, opened on this device',activity:'Live charts and running programs',services:'Background helpers, schedules, web addresses',settings:'Servers, devices, Admin mode, updates'}[id]}</span></span>${ic('chevR',16)}</button>`).join('')}<button type="button" class="li click" data-act="lockscreen"><span class="tile">${ic('lock',18)}</span><span class="grow"><span class="t">Lock screen</span><span class="s">Go back to choosing a server</span></span>${ic('chevR',16)}</button></section>
     <section class="card" style="padding:16px;display:flex;gap:12px;align-items:flex-start">${ic('desktop',20)}<p class="p small">Turn your phone sideways or open Archangel on a tablet or Mac to use Desktop mode, with windows and a dock.</p></section></div>`;
 }
 function renderScreen(id, ctx){
   switch (id){
     case 'home': return vHome(ctx); case 'apps': return vApps(ctx); case 'files': return vFiles(ctx);
-    case 'terminal': return vTerm(ctx); case 'activity': return vActivity(ctx); case 'services': return vServices(ctx);
+    case 'terminal': return vTerm(ctx); case 'browser': return vBrowser(ctx); case 'activity': return vActivity(ctx); case 'services': return vServices(ctx);
     case 'settings': return vSettings(ctx); case 'more': return vMore(ctx);
   }
   return '';
@@ -1037,14 +1336,14 @@ function renderScreen(id, ctx){
 
 /* ───────────── shells ───────────── */
 function shellPhone(){
-  const sc = S.screen, sub = ['activity','services','settings'].includes(sc);
+  const sc = S.screen, sub = ['browser','activity','services','settings'].includes(sc);
   const tabSel = sub || sc === 'more' ? 'more' : sc;
   const left = sub ? `<button type="button" class="btn sm ghost" data-act="go" data-to="more">${ic('chevL',16)}More</button>` : WM;
   const tabs = [...NAV.slice(0,4), {id:'more',label:'More',icon:'more'}];
   return `<div class="ph">
     <div class="ph-head">${left}<button type="button" class="pill" data-act="servers" aria-label="Switch server">${ic('server',14)}${SERVERS[S.server].name}${ic('chevD',14)}</button></div>
     <div class="ph-strip">${connHTML(false)}</div>
-    <div class="ph-body ${sc==='terminal'?'term-mode':''}" data-scroll>${renderScreen(sc,{wide:false,phone:true})}</div>
+    <div class="ph-body ${sc==='terminal'||sc==='browser'?'term-mode':''}" data-scroll>${renderScreen(sc,{wide:false,phone:true})}</div>
     <nav class="tabbar" aria-label="Main">${tabs.map(t => `<button type="button" class="tab" data-act="go" data-to="${t.id}" ${tabSel===t.id?'aria-current="page"':''}>${ic(t.icon,22)}${t.label}</button>`).join('')}</nav>
   </div>`;
 }
@@ -1096,7 +1395,7 @@ function shellDesk(){
         <button type="button" class="ibtn" data-act="wmin" data-id="${w.id}" aria-label="Minimise">${ic('minimize',15)}</button>
         <button type="button" class="ibtn" data-act="wmax" data-id="${w.id}" aria-label="${w.max?'Restore':'Maximise'}">${ic('maximize',14)}</button>
         <button type="button" class="ibtn" data-act="wclose" data-id="${w.id}" aria-label="Close">${ic('x',15)}</button></div></div>
-      <div class="win-body ${w.id==='terminal'?'flush':''}">${renderScreen(w.id,{wide:w.w>=640, win:true})}</div>
+      <div class="win-body ${w.id==='terminal'?'flush':''}">${renderScreen(w.id,{wide:w.w>=640, win:true, w:w.w})}</div>
     </section>`).join('');
   const open = id => D.wins.some(w => w.id === id);
   const dockBtn = (id, pinned) => `<button type="button" class="dbtn" data-act="wopen" data-to="${id}" data-dock="${id}" aria-label="${NAVI[id].label}${open(id)?', open':''}${pinned?'':', not pinned'}">${ic(NAVI[id].icon,22)}${open(id)?'<span class="dot"></span>':''}<span class="tip">${NAVI[id].label}</span></button>`;
@@ -1129,7 +1428,7 @@ function vMenu(){
 function launcherItems(){
   const q = S.desk.q.trim().toLowerCase();
   const items = [...NAV.map(n => ({act:'lopen', to:n.id, label:n.label, icon:n.icon})), {act:'runapp', to:'', label:'Run an app', icon:'play'}];
-  const tiles = ['', 't2', 't3', 't5', 't4', 't2', 't5', 't3'];
+  const tiles = ['', 't2', 't3', 't5', 't2', 't4', 't2', 't5', 't3'];
   const out = items.filter(i => !q || i.label.toLowerCase().includes(q)).map(i => `<button type="button" class="lapp" data-act="${i.act}" data-to="${i.to}"><span class="tile ${tiles[items.indexOf(i)]}">${ic(i.icon,24)}</span>${i.label}</button>`).join('');
   return out || `<p class="p small" style="grid-column:1/-1">Nothing matches “${esc(q)}”.</p>`;
 }
@@ -1395,6 +1694,7 @@ function syncBar(){
     if (p === 'device') b.setAttribute('aria-pressed', S.device === v);
     if (p === 'shell'){ b.setAttribute('aria-pressed', (S.device === 'phone' ? 'simple' : S.shell) === v); b.disabled = v === 'desktop' && S.device === 'phone'; b.title = b.disabled ? 'Desktop mode needs a tablet or Mac' : ''; }
     if (p === 'theme') b.setAttribute('aria-pressed', S.theme === v);
+    if (p === 'brstate') b.setAttribute('aria-pressed', brKind() === v);
   });
 }
 function toast(msg, icon = 'check'){
@@ -1473,6 +1773,7 @@ function nav(to){
 }
 function wopen(to){
   const D = S.desk, d = DEV[S.device];
+  D.z = Math.max(D.z, ...D.wins.map(x => x.z));   // a newly opened window goes on top of the default ones
   let w = D.wins.find(x => x.id === to);
   if (!w){ const n = D.wins.length; w = {id:to, x:80 + n*30, y:70 + n*26, w:Math.min(780, d.w-200), h:Math.min(560, d.h-180), z:++D.z}; D.wins.push(w); }
   else { w.min = false; w.z = ++D.z; }
@@ -1510,7 +1811,8 @@ const CONF = {
   forget(){ toast('Forgotten on this device. The server itself is unchanged.','info'); },
   remove(){ toast('Archangel was removed from ' + SERVERS[S.server].name + '. Your apps and files stay.','info'); },
   rmdevice(i){ const d = S.devices.splice(+i, 1)[0]; render(); toast(d.n + ' can no longer reach your server.'); },
-  stopproc(n){ S.procs = S.procs.filter(p => p.n !== n); render(); toast(n + ' was stopped.'); }
+  stopproc(n){ S.procs = S.procs.filter(p => p.n !== n); render(); toast(n + ' was stopped.'); },
+  brclear(){ S.br.hist = []; render(); toast('History cleared.'); }
 };
 const confirmBox = o => { S.modal = Object.assign({type:'confirm', typed:''}, o); render(); };
 
@@ -1610,6 +1912,38 @@ const ACT = {
     S.term.draft = input.value;
     input.focus();
   },
+  brtab: d => { S.br.active = d.id; S.br.view = 'page'; S.br.menu = false; render(); },
+  brnew: () => {
+    const b = S.br; if (b.tabs.length >= 12) return;
+    const id = 'b' + (++b.n); b.tabs.push(brMk(id, '')); b.active = id; b.view = 'page'; b.menu = false; render();
+    const i = dev.querySelector('.br-url'); if (i) i.focus();
+  },
+  brclose: d => {
+    const b = S.br, i = b.tabs.findIndex(x => x.id === d.id); if (i < 0) return;
+    clearTimeout(T['br' + d.id]); b.tabs.splice(i, 1);
+    if (!b.tabs.length){ const id = 'b' + (++b.n); b.tabs.push(brMk(id, '')); b.active = id; }
+    else if (b.active === d.id) b.active = b.tabs[Math.min(i, b.tabs.length - 1)].id;
+    render();
+  },
+  brback: () => { const t = brTab(); if (t.i > 0){ t.i--; S.br.menu = false; brSettle(t); } },
+  brfwd: () => { const t = brTab(); if (t.i < t.h.length - 1){ t.i++; S.br.menu = false; brSettle(t); } },
+  brreload: () => {
+    const t = brTab(), e = brCur(t);
+    if (t.prog != null){ clearTimeout(T['br' + t.id]); t.prog = null; render(); return; }
+    if (e.kind === 'new') return;
+    t.h[t.i] = brResolve(e.url); S.br.menu = false; brSettle(t);
+  },
+  brmark: () => {
+    const e = brCur(brTab()), M = S.br.marks, i = M.findIndex(m => m.url === e.url);
+    if (e.kind !== 'page') return;
+    if (i >= 0){ M.splice(i, 1); render(); toast('Bookmark removed.', 'star'); }
+    else { M.unshift(Object.assign({}, e)); render(); toast('Bookmark added.', 'starFill'); }
+  },
+  brmore: () => { S.br.menu = !S.br.menu; render(); },
+  brview: d => { S.br.view = d.v; S.br.q = ''; S.br.menu = false; render(); },
+  brgo: d => { S.br.q = ''; brGo(d.u); },
+  brdel: d => { (d.k === 'history' ? S.br.hist : S.br.marks).splice(+d.i, 1); render(); },
+  brclearask: () => confirmBox({title:'Clear history?', body:"This removes every page Archangel OS remembers you visiting on this device. It can't be undone.", cta:'Clear history', danger:true, act:'brclear'}),
   sort: d => { S.procSort = d.k; render(); },
   svtab: d => { S.servicesTab = d.v; render(); },
   svrestart: d => {
@@ -1682,10 +2016,12 @@ document.addEventListener('click', e => {
     else if (k === 'theme') setTheme(v);
     else if (k === 'boot') startBoot(v, v === 'short' ? 'later' : undefined);
     else if (k === 'drop') dropConn();
+    else if (k === 'brstate') brDemo(v);
     return;
   }
   if (!dev.contains(e.target)) return;
   if (S.menu && !e.target.closest('.ctx')) { S.menu = null; render(); return; }
+  if (S.br.menu && !e.target.closest('.br-menu') && !e.target.closest('[data-act="brmore"]')) { S.br.menu = false; render(); return; }
   if (e.target.matches('[data-layer]')) { ACT.close(); return; }
   if (e.target.matches('[data-launcher]')) { S.desk.launcher = false; render(); return; }
   const a = e.target.closest('[data-act]');
@@ -1696,6 +2032,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.classList && t.classList.contains('termin')) { S.term.draft = t.value; return; }
+  if (t.classList && t.classList.contains('br-filter')){ S.br.q = t.value; const l = dev.querySelector('[data-br-list]'); if (l) l.innerHTML = brListHTML(S.br.view); return; }
   if (t.id === 'lq'){ S.desk.q = t.value; const g = document.getElementById('lgrid'); if (g) g.innerHTML = launcherItems(); return; }
   const b = t.dataset && t.dataset.bind; if (!b) return;
   const [root, key] = b.split('.');
@@ -1709,7 +2046,15 @@ dev.addEventListener('keydown', e => {
     if (e.key === 'Enter'){ e.preventDefault(); runCmd(t); }
     else if (e.key === 'ArrowUp'){ e.preventDefault(); histStep(t, -1); }
     else if (e.key === 'ArrowDown'){ e.preventDefault(); histStep(t, 1); }
+  } else if (t.classList && t.classList.contains('br-url')){
+    if (e.key === 'Enter'){ e.preventDefault(); brGo(t.value); }
+    else if (e.key === 'Escape'){ t.value = brCur(brTab()).url; t.blur(); }
   } else if (e.key === 'Escape' && (S.modal || S.desk.launcher)){ S.modal = null; S.desk.launcher = false; render(); }
+  else if (e.key === 'Escape' && S.br.menu){ S.br.menu = false; render(); }
+});
+dev.addEventListener('focusin', e => {
+  const t = e.target;
+  if (t.classList && t.classList.contains('br-url')) setTimeout(() => t.select(), 0);
 });
 dev.addEventListener('pointerdown', e => {
   const winEl = e.target.closest('.win');

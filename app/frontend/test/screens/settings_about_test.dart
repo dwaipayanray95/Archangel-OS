@@ -175,10 +175,61 @@ void main() {
       expect(find.text('Secure connection'), findsOneWidget);
       expect(find.text('10.10.0.7'), findsOneWidget);
       expect(find.text('Last checked 7s ago'), findsOneWidget);
+      expect(find.text('(v${AppVersion.current} build ${AppVersion.build})'), findsOneWidget);
+      expect(find.text('Storage & disk'), findsOneWidget);
+      expect(find.text('20 GB used of 80 GB'), findsOneWidget);
+      expect(find.text('Changelog'), findsOneWidget);
+      expect(find.text('License'), findsOneWidget);
+      expect(find.text('GitHub'), findsOneWidget);
       expect(find.text('Updates'), findsOneWidget);
+
+      // License dialog opens
+      await tester.tap(find.text('License'));
+      await _settle(tester);
+      expect(find.textContaining('The Awesome License v1'), findsOneWidget);
+      expect(find.text('Open-source notices'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      // Changelog dialog opens
+      await tester.tap(find.text('Changelog'));
+      await _settle(tester);
+      expect(find.text('View all releases on GitHub'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      await tester.tap(find.text('Updates'));
+      await _settle(tester);
       expect(find.text('Archangel OS ${AppVersion.full}'), findsOneWidget);
       expect(find.text('Check now'), findsOneWidget);
       expect(find.text("You're up to date.").evaluate().length + find.text('No check yet. Press "Check now".').evaluate().length, 1);
+    });
+
+    testWidgets('Storage & disk card is clickable and expands top folders & packages', (tester) async {
+      await _pump(tester);
+      expect(find.text('Storage & disk'), findsOneWidget);
+      expect(find.text('Show top 10 folders & packages'), findsOneWidget);
+      expect(find.text('/var/lib/docker'), findsNothing);
+
+      // Tap to expand
+      final toggle = find.byKey(const ValueKey('storage-card-toggle'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await _settle(tester);
+
+      expect(find.text('Hide top space consumers'), findsOneWidget);
+      expect(find.text('Top 10 Folders'), findsOneWidget);
+      expect(find.text('Top 10 Packages'), findsOneWidget);
+      expect(find.text('/var/lib/docker'), findsOneWidget);
+
+      // Switch to packages tab
+      final pkgTab = find.byKey(const ValueKey('storage-tab-packages'));
+      await tester.ensureVisible(pkgTab);
+      await tester.tap(pkgTab);
+      await _settle(tester);
+
+      expect(find.text('linux-image-6.8.0-45-generic'), findsOneWidget);
+      expect(find.text('containerd.io'), findsOneWidget);
     });
 
     testWidgets('technical values stay behind Technical details, each with a copy button', (tester) async {
