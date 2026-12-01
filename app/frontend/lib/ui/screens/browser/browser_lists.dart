@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../services/browser_service.dart';
 import '../../ui.dart';
@@ -19,58 +20,98 @@ String browserDayLabel(DateTime day, DateTime now) {
   return '${d.day} ${_months[d.month - 1]} ${d.year}';
 }
 
-/// One row: icon, title, a mono second line, and a delete button.
-class _ListRow extends StatelessWidget {
+/// One row: monogram badge, title, a mono second line, and quick actions.
+class _ListRow extends StatefulWidget {
   const _ListRow({
     super.key,
     required this.title,
     required this.subtitle,
+    required this.url,
+    required this.host,
     required this.deleteTooltip,
     required this.onOpen,
     required this.onDelete,
+    this.onOpenNewTab,
   });
 
   final String title;
   final String subtitle;
+  final String url;
+  final String host;
   final String deleteTooltip;
   final VoidCallback onOpen;
   final VoidCallback onDelete;
+  final VoidCallback? onOpenNewTab;
+
+  @override
+  State<_ListRow> createState() => _ListRowState();
+}
+
+class _ListRowState extends State<_ListRow> {
+  bool _hover = false;
+
+  void _copyLink() {
+    Clipboard.setData(ClipboardData(text: widget.url));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied to clipboard'), duration: Duration(seconds: 2)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
-    return InkWell(
-      onTap: onOpen,
-      child: Container(
-        height: 54,
-        padding: EdgeInsets.only(left: ax.space.lg),
-        child: Row(
-          children: [
-            Icon(Icons.public, size: 20, color: c.textMuted),
-            SizedBox(width: ax.space.md),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ax.typo.body.copyWith(color: c.text),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12),
-                  ),
-                ],
+    final initial = widget.host.isNotEmpty ? widget.host[0].toUpperCase() : '?';
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        onTap: widget.onOpen,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 58,
+          color: _hover ? c.glass : Colors.transparent,
+          padding: EdgeInsets.only(left: ax.space.lg, right: ax.space.xs),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.accentWash,
+                  borderRadius: BorderRadius.circular(ax.radii.sm),
+                  border: Border.all(color: c.accent.withValues(alpha: 0.2)),
+                ),
+                child: Text(initial, style: ax.typo.label.copyWith(color: c.accent, fontSize: 12)),
               ),
-            ),
-            AxIconButton(icon: Icons.delete_outline, tooltip: deleteTooltip, onPressed: onDelete),
-          ],
+              SizedBox(width: ax.space.md),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ax.typo.body.copyWith(color: c.text),
+                    ),
+                    Text(
+                      widget.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ax.typo.mono.copyWith(color: c.textMuted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              if (_hover) ...[
+                AxIconButton(icon: Icons.link_rounded, tooltip: 'Copy link', onPressed: _copyLink),
+                if (widget.onOpenNewTab != null)
+                  AxIconButton(icon: Icons.open_in_new_rounded, tooltip: 'Open in new tab', onPressed: widget.onOpenNewTab),
+              ],
+              AxIconButton(icon: Icons.delete_outline, tooltip: widget.deleteTooltip, onPressed: widget.onDelete),
+            ],
+          ),
         ),
       ),
     );
@@ -117,10 +158,45 @@ class _ListFrame extends StatelessWidget {
           ],
         ),
         SizedBox(height: ax.space.sm),
-        TextField(
-          controller: controller,
-          onChanged: onFilter,
-          decoration: InputDecoration(labelText: filterLabel, prefixIcon: const Icon(Icons.search)),
+        Container(
+          decoration: BoxDecoration(
+            color: c.glassStrong,
+            borderRadius: BorderRadius.circular(ax.radii.pill),
+            border: Border.all(color: c.glassBorder),
+          ),
+          padding: EdgeInsets.symmetric(horizontal: ax.space.md),
+          child: Row(
+            children: [
+              Icon(Icons.search, size: 18, color: c.textMuted),
+              SizedBox(width: ax.space.sm),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  onChanged: onFilter,
+                  style: ax.typo.body.copyWith(color: c.text),
+                  decoration: InputDecoration(
+                    hintText: filterLabel,
+                    hintStyle: ax.typo.body.copyWith(color: c.textSubtle),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: ax.space.sm),
+                  ),
+                ),
+              ),
+              if (controller.text.isNotEmpty)
+                AxIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Clear filter',
+                  onPressed: () {
+                    controller.clear();
+                    onFilter('');
+                  },
+                ),
+            ],
+          ),
         ),
         SizedBox(height: ax.space.sm),
         Expanded(
@@ -170,11 +246,12 @@ class BrowserEmptyList extends StatelessWidget {
 /// Full-screen history inside the browser: grouped by day, filterable,
 /// per-row delete, and Clear history behind a confirm.
 class BrowserHistoryPage extends StatefulWidget {
-  const BrowserHistoryPage({super.key, required this.service, required this.onBack, required this.onOpen, this.now});
+  const BrowserHistoryPage({super.key, required this.service, required this.onBack, required this.onOpen, this.onOpenNewTab, this.now});
 
   final BrowserService service;
   final VoidCallback onBack;
   final ValueChanged<Uri> onOpen;
+  final ValueChanged<Uri>? onOpenNewTab;
 
   /// The current time; a test seam.
   final DateTime Function()? now;
@@ -242,9 +319,12 @@ class _BrowserHistoryPageState extends State<BrowserHistoryPage> {
                 key: ValueKey('history-${v.id}'),
                 title: v.title,
                 subtitle: '${v.host} · ${browserTimeLabel(at)}',
+                url: v.url,
+                host: v.host,
                 deleteTooltip: 'Delete from history',
                 onOpen: () => widget.onOpen(Uri.parse(v.url)),
                 onDelete: () => widget.service.deleteVisit(v.id),
+                onOpenNewTab: widget.onOpenNewTab == null ? null : () => widget.onOpenNewTab!(Uri.parse(v.url)),
               ),
             );
           }
@@ -272,11 +352,12 @@ class _BrowserHistoryPageState extends State<BrowserHistoryPage> {
 
 /// Full-screen bookmarks: a plain list with a filter and delete.
 class BrowserBookmarksPage extends StatefulWidget {
-  const BrowserBookmarksPage({super.key, required this.service, required this.onBack, required this.onOpen});
+  const BrowserBookmarksPage({super.key, required this.service, required this.onBack, required this.onOpen, this.onOpenNewTab});
 
   final BrowserService service;
   final VoidCallback onBack;
   final ValueChanged<Uri> onOpen;
+  final ValueChanged<Uri>? onOpenNewTab;
 
   @override
   State<BrowserBookmarksPage> createState() => _BrowserBookmarksPageState();
@@ -314,9 +395,12 @@ class _BrowserBookmarksPageState extends State<BrowserBookmarksPage> {
                       key: ValueKey('bookmark-${b.id}'),
                       title: b.title,
                       subtitle: b.host,
+                      url: b.url,
+                      host: b.host,
                       deleteTooltip: 'Delete bookmark',
                       onOpen: () => widget.onOpen(Uri.parse(b.url)),
                       onDelete: () => widget.service.deleteBookmarkById(b.id),
+                      onOpenNewTab: widget.onOpenNewTab == null ? null : () => widget.onOpenNewTab!(Uri.parse(b.url)),
                     ),
                 ],
               );

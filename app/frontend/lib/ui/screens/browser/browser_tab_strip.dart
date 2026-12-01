@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../ui.dart';
@@ -60,21 +61,29 @@ class _BrowserTabStripState extends State<BrowserTabStrip> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final t in list)
+                      for (var i = 0; i < list.length; i++) ...[
                         Padding(
-                          key: _keys.putIfAbsent(t.id, GlobalKey.new),
+                          key: _keys.putIfAbsent(list[i].id, GlobalKey.new),
                           padding: EdgeInsets.only(right: ax.space.xs),
                           child: SizedBox(
                             width: each,
                             child: _TabChip(
-                              key: ValueKey('tab-${t.id}'),
-                              tab: t,
-                              selected: t == tabs.selected,
-                              onSelect: () => tabs.select(t),
-                              onClose: () => tabs.close(t),
+                              key: ValueKey('tab-${list[i].id}'),
+                              tab: list[i],
+                              selected: list[i] == tabs.selected,
+                              onSelect: () => tabs.select(list[i]),
+                              onClose: () => tabs.close(list[i]),
                             ),
                           ),
                         ),
+                        if (i < list.length - 1 && list[i] != tabs.selected && list[i + 1] != tabs.selected)
+                          Container(
+                            width: 1,
+                            height: 16,
+                            margin: EdgeInsets.only(right: ax.space.xs),
+                            color: ax.colors.glassBorder,
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -109,10 +118,14 @@ class _TabChipState extends State<_TabChip> {
     final c = ax.colors;
     final selected = widget.selected;
     final title = widget.tab.displayTitle;
+    final loading = widget.tab.controller.isLoading;
     final content = Row(
       children: [
         SizedBox(width: ax.space.md),
-        BrowserFavicon(url: widget.tab.controller.faviconUrl),
+        if (loading)
+          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.8, color: c.accent))
+        else
+          BrowserFavicon(url: widget.tab.controller.faviconUrl),
         SizedBox(width: ax.space.sm),
         Expanded(
           child: Text(
@@ -143,19 +156,38 @@ class _TabChipState extends State<_TabChip> {
       ],
     );
     final shape = BorderRadius.circular(ax.radii.pill);
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: title,
-        child: InkWell(
-          onTap: widget.onSelect,
-          borderRadius: shape,
-          child: SizedBox(
-            height: kBrowserTabHeight,
-            child: selected ? AxGlass(strong: true, radius: ax.radii.pill, child: content) : content,
+    return Listener(
+      onPointerDown: (e) {
+        if ((e.buttons & kMiddleMouseButton) != 0) widget.onClose();
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: title,
+          child: InkWell(
+            onTap: widget.onSelect,
+            borderRadius: shape,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOut,
+              height: kBrowserTabHeight,
+              decoration: selected
+                  ? BoxDecoration(
+                      borderRadius: shape,
+                      border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+                    )
+                  : _hover
+                  ? BoxDecoration(
+                      color: c.glass,
+                      borderRadius: shape,
+                      border: Border.all(color: c.glassBorder),
+                    )
+                  : null,
+              child: selected ? AxGlass(strong: true, radius: ax.radii.pill, child: content) : content,
+            ),
           ),
         ),
       ),

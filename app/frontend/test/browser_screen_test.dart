@@ -572,4 +572,69 @@ void main() {
       await svc.flush();
     });
   });
+
+  group('enhanced UI/UX', () {
+    testWidgets('HTTPS lock icon and clear address button when focused', (tester) async {
+      await pumpBrowser(tester);
+      expect(find.byIcon(Icons.search_rounded), findsWidgets);
+
+      await submitOmnibox(tester, 'https://archangel.local');
+      await _settle(tester);
+      expect(find.byTooltip('Secure connection (HTTPS)'), findsOneWidget);
+
+      await tester.tap(find.byKey(_omnibox));
+      await _settle(tester);
+      expect(find.byTooltip('Clear address'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear address'));
+      await _settle(tester);
+      expect(tester.widget<TextField>(find.byKey(_omnibox)).controller!.text, isEmpty);
+    });
+
+    testWidgets('omnibox autocomplete shows bookmarks/history and navigates on tap', (tester) async {
+      final svc = testBrowserService();
+      svc.toggleBookmark('https://docs.archangel.dev', title: 'Archangel Docs');
+      svc.recordVisit('https://status.archangel.dev/health', title: 'Server Status');
+      final h = await pumpBrowser(tester, service: svc);
+
+      await tester.tap(find.byKey(_omnibox));
+      await _settle(tester);
+      await tester.enterText(find.byKey(_omnibox), 'docs');
+      await _settle(tester);
+
+      expect(find.text('Archangel Docs'), findsWidgets);
+      await tester.tap(find.text('Archangel Docs').last);
+      await _settle(tester);
+      expect(h.first.currentUrl.toString(), 'https://docs.archangel.dev');
+      await svc.flush();
+    });
+
+    testWidgets('new-tab quick jump focuses omnibox and displays saved bookmarks', (tester) async {
+      final svc = testBrowserService();
+      svc.toggleBookmark('https://portal.example.org', title: 'My Portal');
+      await pumpBrowser(tester, service: svc);
+
+      expect(find.text('My Portal'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('browser-newtab-jump')));
+      await _settle(tester);
+      final editable = tester.widget<EditableText>(find.descendant(of: find.byKey(_omnibox), matching: find.byType(EditableText)));
+      expect(editable.focusNode.hasFocus, isTrue);
+      await svc.flush();
+    });
+
+    testWidgets('overflow menu shows Copy link on loaded page and Open new tab', (tester) async {
+      await pumpBrowser(tester);
+      await submitOmnibox(tester, 'https://example.com');
+      await _settle(tester);
+
+      await tester.tap(find.byTooltip('More options'));
+      await _settle(tester);
+      expect(find.text('Copy link'), findsOneWidget);
+      expect(find.text('Open new tab'), findsOneWidget);
+
+      await tester.tap(find.text('Open new tab'));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('tab-t2')), findsOneWidget);
+    });
+  });
 }
