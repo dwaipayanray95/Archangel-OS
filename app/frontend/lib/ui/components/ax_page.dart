@@ -36,13 +36,24 @@ class DesktopWindowScope extends InheritedWidget {
   bool updateShouldNotify(DesktopWindowScope oldWidget) => inWindow != oldWidget.inWindow || chrome != oldWidget.chrome;
 }
 
-/// Minimal draggable header holding [chrome.trafficLights] for secondary or
-/// loading states inside a window with a unified title bar.
+/// Minimal draggable header holding [chrome.trafficLights] and optional
+/// [title], [subtitle], and [trailing] actions for any window.
 class DesktopWindowDragBar extends StatelessWidget {
-  const DesktopWindowDragBar({super.key, required this.chrome, this.height = 36, this.bottomBorderColor});
+  const DesktopWindowDragBar({
+    super.key,
+    required this.chrome,
+    this.height = 40,
+    this.title,
+    this.subtitle,
+    this.trailing = const [],
+    this.bottomBorderColor,
+  });
 
   final DesktopWindowChrome chrome;
   final double height;
+  final String? title;
+  final String? subtitle;
+  final List<Widget> trailing;
   final Color? bottomBorderColor;
 
   @override
@@ -61,10 +72,62 @@ class DesktopWindowDragBar extends StatelessWidget {
         child: Container(
           height: height,
           padding: EdgeInsets.symmetric(horizontal: ax.space.md),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: bottomBorderColor ?? c.glassBorder)),
+          decoration: bottomBorderColor != null
+              ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: bottomBorderColor!)),
+                )
+              : null,
+          child: Row(
+            children: [
+              chrome.trafficLights,
+              if (title != null) ...[
+                SizedBox(width: ax.space.md),
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ax.typo.label.copyWith(color: c.text, fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: ax.space.xs + 2),
+                          child: Text('·', style: ax.typo.caption.copyWith(color: c.textSubtle)),
+                        ),
+                        Flexible(
+                          child: Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ax.typo.caption.copyWith(color: c.textMuted),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ] else
+                const Spacer(),
+              if (title != null) const Spacer(),
+              if (trailing.isNotEmpty) ...[
+                SizedBox(width: ax.space.sm),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < trailing.length; i++) ...[if (i > 0) SizedBox(width: ax.space.xs), trailing[i]],
+                  ],
+                ),
+              ],
+            ],
           ),
-          child: Align(alignment: Alignment.centerLeft, child: chrome.trafficLights),
         ),
       ),
     );
@@ -100,10 +163,30 @@ class AxPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final ax = context.ax;
     final c = ax.colors;
+    final windowChrome = DesktopWindowScope.chromeOf(context);
     final inWindow = DesktopWindowScope.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final pad = paddingFor(constraints.maxWidth);
+        if (windowChrome != null) {
+          final content = Padding(
+            padding: EdgeInsets.fromLTRB(pad, ax.space.xs, pad, pad),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxContentWidth),
+                child: child,
+              ),
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DesktopWindowDragBar(chrome: windowChrome, title: title, subtitle: subtitle, trailing: actions),
+              Expanded(child: scrollable ? SingleChildScrollView(child: content) : content),
+            ],
+          );
+        }
         final showTitle = !inWindow;
         final hasHeader = showTitle || subtitle != null || actions.isNotEmpty;
         final header = Row(
@@ -139,7 +222,7 @@ class AxPage extends StatelessWidget {
             if (scrollable) child else Expanded(child: child),
           ],
         );
-        final padded = Padding(padding: EdgeInsets.all(pad), child: body);
+        final padded = Padding(padding: inWindow ? EdgeInsets.fromLTRB(pad, ax.space.md, pad, pad) : EdgeInsets.all(pad), child: body);
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

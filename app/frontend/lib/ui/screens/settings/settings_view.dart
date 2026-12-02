@@ -142,6 +142,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   Widget _wide(BuildContext context, {required bool boundedHeight}) {
     final ax = context.ax;
+    final windowChrome = DesktopWindowScope.chromeOf(context);
     final width = MediaQuery.sizeOf(context).width;
     final pad = AxPage.paddingFor(width);
     final nav = _buildNavGroups(context, chevron: false);
@@ -153,7 +154,7 @@ class _SettingsViewState extends State<SettingsView> {
     );
 
     if (boundedHeight) {
-      return Center(
+      final body = Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1100),
           child: Padding(
@@ -164,14 +165,14 @@ class _SettingsViewState extends State<SettingsView> {
                 SizedBox(
                   width: 232,
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(vertical: pad),
+                    padding: EdgeInsets.symmetric(vertical: windowChrome != null ? ax.space.sm : pad),
                     child: nav,
                   ),
                 ),
                 SizedBox(width: ax.space.lg),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(vertical: pad),
+                    padding: EdgeInsets.symmetric(vertical: windowChrome != null ? ax.space.sm : pad),
                     child: content,
                   ),
                 ),
@@ -180,10 +181,18 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         ),
       );
+      if (windowChrome == null) return body;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopWindowDragBar(chrome: windowChrome, title: 'Settings', subtitle: _current.label),
+          Expanded(child: body),
+        ],
+      );
     }
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(pad),
+    final scrollBody = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(pad, windowChrome != null ? ax.space.sm : pad, pad, pad),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1100),
@@ -198,18 +207,35 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       ),
     );
+    if (windowChrome == null) return scrollBody;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DesktopWindowDragBar(chrome: windowChrome, title: 'Settings', subtitle: _current.label),
+        Expanded(child: scrollBody),
+      ],
+    );
   }
 
   Widget _narrow(BuildContext context) {
     final ax = context.ax;
+    final windowChrome = DesktopWindowScope.chromeOf(context);
     if (!_opened) {
       final width = MediaQuery.sizeOf(context).width;
       final pad = AxPage.paddingFor(width);
-      return SingleChildScrollView(
-        padding: EdgeInsets.all(pad),
+      final list = SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(pad, windowChrome != null ? ax.space.sm : pad, pad, pad),
         child: Center(
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: _buildNavGroups(context, chevron: true)),
         ),
+      );
+      if (windowChrome == null) return list;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopWindowDragBar(chrome: windowChrome, title: 'Settings'),
+          Expanded(child: list),
+        ],
       );
     }
     final section = _current;
@@ -221,15 +247,27 @@ class _SettingsViewState extends State<SettingsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.only(left: ax.space.sm, top: ax.space.sm),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: AxButton.ghost(label: 'All settings', icon: Icons.chevron_left, onPressed: () => setState(() => _opened = false)),
+          if (windowChrome != null)
+            DesktopWindowDragBar(
+              chrome: windowChrome,
+              title: section.label,
+              trailing: [AxButton.ghost(label: 'All settings', icon: Icons.chevron_left, onPressed: () => setState(() => _opened = false))],
+            )
+          else
+            Padding(
+              padding: EdgeInsets.only(left: ax.space.sm, top: ax.space.sm),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AxButton.ghost(label: 'All settings', icon: Icons.chevron_left, onPressed: () => setState(() => _opened = false)),
+              ),
             ),
-          ),
           Expanded(
-            child: AxPage(title: section.label, child: section.content),
+            child: windowChrome != null
+                ? SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.md, ax.space.md),
+                    child: section.content,
+                  )
+                : AxPage(title: section.label, child: section.content),
           ),
         ],
       ),

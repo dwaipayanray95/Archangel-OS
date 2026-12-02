@@ -2028,15 +2028,13 @@ class _Window extends StatelessWidget {
     void onDragEnd() => windows.endMove(s);
     void onDoubleTap() => windows.toggleMaximize(s);
 
-    final paired = context.select<ArchangeldConnection, bool>((b) => b.isPaired);
-    final unifiedHeader =
-        paired &&
-        switch (s) {
-          AxSection.browser => window.rect.width >= 720,
-          AxSection.terminal => window.rect.width >= 640,
-          AxSection.files => window.rect.width >= 560,
-          _ => false,
-        };
+    final chrome = DesktopWindowChrome(
+      trafficLights: trafficLights,
+      onDragStart: onDragStart,
+      onDragUpdate: onDragUpdate,
+      onDragEnd: onDragEnd,
+      onDoubleTap: onDoubleTap,
+    );
 
     return Listener(
       onPointerDown: (_) => focus(),
@@ -2065,80 +2063,10 @@ class _Window extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               child: Stack(
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!unifiedHeader)
-                        GestureDetector(
-                          onPanStart: onDragStart,
-                          onPanUpdate: onDragUpdate,
-                          onPanEnd: (_) => onDragEnd(),
-                          onPanCancel: onDragEnd,
-                          onDoubleTap: onDoubleTap,
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.move,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 140),
-                              height: 36,
-                              padding: EdgeInsets.symmetric(horizontal: ax.space.md),
-                              decoration: BoxDecoration(
-                                color: focused ? c.glass.withValues(alpha: 0.24) : Colors.transparent,
-                                border: Border(
-                                  bottom: BorderSide(color: c.glassBorder.withValues(alpha: focused ? 0.55 : 0.28)),
-                                ),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Align(alignment: Alignment.centerLeft, child: trafficLights),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 72),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(axSectionIcons[s], size: 14, color: focused ? c.accent : c.textMuted),
-                                        SizedBox(width: ax.space.xs + 2),
-                                        Flexible(
-                                          child: Text(
-                                            label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: ax.typo.label.copyWith(
-                                              color: focused ? c.text : c.textMuted,
-                                              fontSize: 12.5,
-                                              letterSpacing: 0.1,
-                                              fontWeight: focused ? FontWeight.w600 : FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      Expanded(
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 140),
-                          opacity: focused ? 1.0 : 0.90,
-                          child: DesktopWindowScope(
-                            inWindow: true,
-                            chrome: unifiedHeader
-                                ? DesktopWindowChrome(
-                                    trafficLights: trafficLights,
-                                    onDragStart: onDragStart,
-                                    onDragUpdate: onDragUpdate,
-                                    onDragEnd: onDragEnd,
-                                    onDoubleTap: onDoubleTap,
-                                  )
-                                : null,
-                            child: child,
-                          ),
-                        ),
-                      ),
-                    ],
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 140),
+                    opacity: focused ? 1.0 : 0.90,
+                    child: DesktopWindowScope(inWindow: true, chrome: chrome, child: child),
                   ),
                   Positioned(
                     right: 0,

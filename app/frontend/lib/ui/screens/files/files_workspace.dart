@@ -310,7 +310,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
           );
         }
         final wide = constraints.maxWidth >= kFilesWideMinWidth;
-        return wide ? _buildWide(context, windowChrome: windowChrome) : _buildNarrow(context);
+        return wide ? _buildWide(context, windowChrome: windowChrome) : _buildNarrow(context, windowChrome: windowChrome);
       },
     );
   }
@@ -488,7 +488,7 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
   // --------------------------------------------------------------------------
   // Narrow Layout (< 560)
   // --------------------------------------------------------------------------
-  Widget _buildNarrow(BuildContext context) {
+  Widget _buildNarrow(BuildContext context, {DesktopWindowChrome? windowChrome}) {
     final ax = context.ax;
     final c = ax.colors;
     final files = widget.files;
@@ -516,29 +516,39 @@ class _FilesWorkspaceState extends State<FilesWorkspace> {
         ? typeFiltered
         : typeFiltered.where((e) => e.name.toLowerCase().contains(_filter.toLowerCase())).toList();
 
+    final topRow = Row(
+      children: [
+        if (windowChrome != null) ...[windowChrome.trafficLights, SizedBox(width: ax.space.sm)],
+        Expanded(
+          child: _AddressBar(path: effectivePath, rootPath: rootPath, collapseNarrow: true, onTapCrumb: _navigateTo),
+        ),
+        SizedBox(width: ax.space.xs),
+        AxIconButton(icon: Icons.terminal_rounded, tooltip: 'Open terminal here', onPressed: () => widget.onOpenTerminal(effectivePath)),
+        if (files.supportsUpload) ...[
+          SizedBox(width: ax.space.xs),
+          AxIconButton(icon: Icons.upload_rounded, tooltip: 'Upload', color: c.accent, onPressed: () => _handleUpload(effectivePath)),
+        ],
+      ],
+    );
+
     return SingleChildScrollView(
       padding: EdgeInsets.all(ax.space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top row: Address bar on the left (collapsed to … on narrow), action icon(s) on the right
-          Row(
-            children: [
-              Expanded(
-                child: _AddressBar(path: effectivePath, rootPath: rootPath, collapseNarrow: true, onTapCrumb: _navigateTo),
-              ),
-              SizedBox(width: ax.space.xs),
-              AxIconButton(
-                icon: Icons.terminal_rounded,
-                tooltip: 'Open terminal here',
-                onPressed: () => widget.onOpenTerminal(effectivePath),
-              ),
-              if (files.supportsUpload) ...[
-                SizedBox(width: ax.space.xs),
-                AxIconButton(icon: Icons.upload_rounded, tooltip: 'Upload', color: c.accent, onPressed: () => _handleUpload(effectivePath)),
-              ],
-            ],
-          ),
+          // Top row: Traffic lights (in window) + Address bar + action icons
+          if (windowChrome != null)
+            GestureDetector(
+              onPanStart: windowChrome.onDragStart,
+              onPanUpdate: windowChrome.onDragUpdate,
+              onPanEnd: (_) => windowChrome.onDragEnd(),
+              onPanCancel: windowChrome.onDragEnd,
+              onDoubleTap: windowChrome.onDoubleTap,
+              behavior: HitTestBehavior.translucent,
+              child: MouseRegion(cursor: SystemMouseCursors.move, child: topRow),
+            )
+          else
+            topRow,
           SizedBox(height: ax.space.md),
 
           // Toolbar

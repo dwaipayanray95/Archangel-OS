@@ -273,6 +273,11 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        if (windowChrome != null)
+                          Padding(
+                            padding: EdgeInsets.only(left: ax.space.sm, right: ax.space.md, bottom: 10),
+                            child: windowChrome.trafficLights,
+                          ),
                         Expanded(child: tabs),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
@@ -292,6 +297,17 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
               ],
             ),
           );
+          if (windowChrome != null) {
+            topBar = GestureDetector(
+              onPanStart: windowChrome.onDragStart,
+              onPanUpdate: windowChrome.onDragUpdate,
+              onPanEnd: (_) => windowChrome.onDragEnd(),
+              onPanCancel: windowChrome.onDragEnd,
+              onDoubleTap: windowChrome.onDoubleTap,
+              behavior: HitTestBehavior.translucent,
+              child: MouseRegion(cursor: SystemMouseCursors.move, child: topBar),
+            );
+          }
         }
 
         Widget footer;

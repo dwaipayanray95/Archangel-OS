@@ -260,14 +260,17 @@ class _TerminalScreenState extends State<TerminalScreen> {
     }
 
     if (!backend.isPaired) {
-      return EmptyState(
-        icon: Icons.terminal,
-        title: 'Connect to your server first',
-        message: 'The terminal opens a real shell on your server, so this device needs to be paired with it.',
-        actionLabel: 'Pair with your server',
-        // ArchangeldConnection.pair() notifies listeners itself, so this
-        // screen rebuilds when pairing finishes.
-        onAction: () => showPairingDialog(context),
+      return AxPage(
+        title: 'Terminal',
+        child: EmptyState(
+          icon: Icons.terminal,
+          title: 'Connect to your server first',
+          message: 'The terminal opens a real shell on your server, so this device needs to be paired with it.',
+          actionLabel: 'Pair with your server',
+          // ArchangeldConnection.pair() notifies listeners itself, so this
+          // screen rebuilds when pairing finishes.
+          onAction: () => showPairingDialog(context),
+        ),
       );
     }
 

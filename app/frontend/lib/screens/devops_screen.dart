@@ -268,19 +268,24 @@ class _DevopsScreenState extends State<DevopsScreen> {
       ServicesTab.deployments: svc.deployments.length,
     };
 
+    final windowChrome = DesktopWindowScope.chromeOf(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 720;
 
         Widget content = SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(isWide ? ax.space.xl : ax.space.md),
+          padding: EdgeInsets.fromLTRB(
+            isWide ? ax.space.xl : ax.space.md,
+            windowChrome != null ? ax.space.xs : (isWide ? ax.space.xl : ax.space.md),
+            isWide ? ax.space.xl : ax.space.md,
+            isWide ? ax.space.xl : ax.space.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
-              _buildHeader(ax, c, svc, isWide),
-              SizedBox(height: ax.space.lg),
+              if (windowChrome == null) ...[_buildHeader(ax, c, svc, isWide), SizedBox(height: ax.space.lg)],
 
               if (_refusal != null) ...[
                 RefusalBanner(
@@ -312,7 +317,23 @@ class _DevopsScreenState extends State<DevopsScreen> {
           content = RefreshIndicator(onRefresh: () => svc.fetchAll(), child: content);
         }
 
-        return content;
+        if (windowChrome == null) return content;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DesktopWindowDragBar(
+              chrome: windowChrome,
+              title: 'Services',
+              subtitle: isWide ? 'The helpers that keep your server running in the background.' : null,
+              trailing: [
+                if (_tab == ServicesTab.deployments && svc.hasLoaded)
+                  AxButton(label: 'New script', icon: Icons.add_rounded, onPressed: _newScript),
+                AxButton.secondary(label: 'Refresh', icon: Icons.refresh_rounded, loading: svc.loading, onPressed: () => svc.fetchAll()),
+              ],
+            ),
+            Expanded(child: content),
+          ],
+        );
       },
     );
   }

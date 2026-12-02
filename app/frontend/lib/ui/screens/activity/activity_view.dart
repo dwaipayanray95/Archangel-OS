@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/system_metrics.dart';
+import '../../components/ax_page.dart' show DesktopWindowScope, DesktopWindowDragBar;
 import '../../components/status_badge.dart';
 import '../../theme.dart';
 import 'activity_logic.dart';
@@ -31,19 +32,26 @@ class ActivityView extends StatelessWidget {
     final totalNet = metrics.network.rxBytesPerSec + metrics.network.txBytesPerSec;
     final netMean = networkMeaning(totalNet);
 
+    final windowChrome = DesktopWindowScope.chromeOf(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 720;
         final isFourAcross = constraints.maxWidth >= 960;
+        final hostname = metrics.host.hostname.isEmpty ? 'server' : metrics.host.hostname;
+        final subtitle = isWide ? 'Live from $hostname. Updates every 2 seconds.' : 'Live from $hostname';
 
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(isWide ? ax.space.xl : ax.space.md),
+        final scroll = SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            isWide ? ax.space.xl : ax.space.md,
+            windowChrome != null ? ax.space.xs : (isWide ? ax.space.xl : ax.space.md),
+            isWide ? ax.space.xl : ax.space.md,
+            isWide ? ax.space.xl : ax.space.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
-              _buildHeader(context, ax, c, isWide),
-              SizedBox(height: ax.space.lg),
+              if (windowChrome == null) ...[_buildHeader(context, ax, c, isWide), SizedBox(height: ax.space.lg)],
 
               // Status Card
               HeroStatusCard(info: statusInfo),
@@ -64,6 +72,20 @@ class ActivityView extends StatelessWidget {
               BusiestProgramsCard(processes: processes, totalProcesses: totalProcesses, isWide: isWide),
             ],
           ),
+        );
+
+        if (windowChrome == null) return scroll;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DesktopWindowDragBar(
+              chrome: windowChrome,
+              title: 'Activity',
+              subtitle: subtitle,
+              trailing: [if (isConnected) StatusBadge.ok('Live', icon: Icons.circle)],
+            ),
+            Expanded(child: scroll),
+          ],
         );
       },
     );

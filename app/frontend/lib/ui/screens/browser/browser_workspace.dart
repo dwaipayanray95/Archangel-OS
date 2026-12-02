@@ -189,7 +189,11 @@ class _BrowserWorkspaceState extends State<BrowserWorkspace> {
               final Widget browse = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (wide) ...[topBar(), SizedBox(height: ax.space.xs)],
+                  if (wide) ...[
+                    topBar(),
+                    SizedBox(height: ax.space.xs),
+                  ] else if (windowChrome != null)
+                    DesktopWindowDragBar(chrome: windowChrome, height: 32, bottomBorderColor: Colors.transparent),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: wide ? ax.space.md : ax.space.sm).copyWith(top: wide ? 0 : ax.space.xs),
                     child: wide
