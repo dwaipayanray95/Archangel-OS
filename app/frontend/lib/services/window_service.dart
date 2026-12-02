@@ -19,34 +19,41 @@ class WindowService {
   /// Optional listener for window close interception.
   static VoidCallback? onCloseRequested;
 
+  static Window? get _window => WindowManager.instance.getCurrent();
+
   /// Initializes the native window manager on desktop platforms.
   /// Launches fullscreen by default as Archangel OS is fullscreen first.
   static Future<void> init({bool fullScreen = true}) async {
     _fallbackFullScreen = fullScreen;
     if (!isDesktop || _initialized) return;
     try {
-      await windowManager.ensureInitialized();
+      final window = _window;
+      if (window == null) return;
       _initialized = true;
 
-      const options = WindowOptions(
-        size: Size(1280, 800),
-        minimumSize: Size(900, 600),
-        center: true,
-        backgroundColor: Colors.transparent,
-        skipTaskbar: false,
-        titleBarStyle: TitleBarStyle.hidden,
-      );
+      window.setSize(const Size(1280, 800).toNative(), false);
+      window.minimumSize = const Size(900, 600).toNative();
+      window.center();
+      window.backgroundColor = Colors.transparent.toNative();
+      window.isVisibleInTaskbar = true;
+      window.titleBarStyle = TitleBarStyle.hidden;
 
-      await windowManager.waitUntilReadyToShow(options, () async {
-        if (fullScreen) {
-          await windowManager.setFullScreen(true);
+      if (fullScreen) {
+        window.isFullScreen = true;
+      }
+      window.show();
+      window.focus();
+
+      window.addListener((event) {
+        if (event is WindowCloseRequestedEvent) {
+          event.request.cancel();
+          if (onCloseRequested != null) {
+            onCloseRequested!();
+          } else {
+            window.close();
+          }
         }
-        await windowManager.show();
-        await windowManager.focus();
-        await windowManager.setPreventClose(true);
       });
-
-      windowManager.addListener(_InternalWindowListener());
     } catch (e) {
       debugPrint('WindowService.init error: $e');
     }
@@ -57,7 +64,7 @@ class WindowService {
     _fallbackFullScreen = fullScreen;
     if (!isDesktop) return;
     try {
-      await windowManager.setFullScreen(fullScreen);
+      _window?.isFullScreen = fullScreen;
     } catch (_) {}
   }
 
@@ -68,8 +75,9 @@ class WindowService {
       return;
     }
     try {
-      final fs = await windowManager.isFullScreen();
-      await windowManager.setFullScreen(!fs);
+      final window = _window;
+      if (window == null) return;
+      window.isFullScreen = !window.isFullScreen;
     } catch (_) {}
   }
 
@@ -77,7 +85,7 @@ class WindowService {
   static Future<bool> isFullScreen() async {
     if (!isDesktop) return _fallbackFullScreen;
     try {
-      return await windowManager.isFullScreen();
+      return _window?.isFullScreen ?? _fallbackFullScreen;
     } catch (_) {
       return _fallbackFullScreen;
     }
@@ -87,9 +95,9 @@ class WindowService {
   static Future<void> startDragging() async {
     if (!isDesktop) return;
     try {
-      final fs = await windowManager.isFullScreen();
-      if (!fs) {
-        await windowManager.startDragging();
+      final window = _window;
+      if (window != null && !window.isFullScreen) {
+        window.startDragging();
       }
     } catch (_) {}
   }
@@ -98,7 +106,7 @@ class WindowService {
   static Future<void> minimize() async {
     if (!isDesktop) return;
     try {
-      await windowManager.minimize();
+      _window?.minimize();
     } catch (_) {}
   }
 
@@ -106,7 +114,7 @@ class WindowService {
   static Future<void> maximize() async {
     if (!isDesktop) return;
     try {
-      await windowManager.maximize();
+      _window?.maximize();
     } catch (_) {}
   }
 
@@ -114,7 +122,7 @@ class WindowService {
   static Future<void> unmaximize() async {
     if (!isDesktop) return;
     try {
-      await windowManager.unmaximize();
+      _window?.unmaximize();
     } catch (_) {}
   }
 
@@ -122,7 +130,7 @@ class WindowService {
   static Future<bool> isMaximized() async {
     if (!isDesktop) return false;
     try {
-      return await windowManager.isMaximized();
+      return _window?.isMaximized ?? false;
     } catch (_) {
       return false;
     }
@@ -145,20 +153,14 @@ class WindowService {
       exit(0);
     }
     try {
-      await windowManager.destroy();
+      final window = _window;
+      if (window != null) {
+        window.close();
+      } else {
+        exit(0);
+      }
     } catch (_) {
       exit(0);
-    }
-  }
-}
-
-class _InternalWindowListener with WindowListener {
-  @override
-  void onWindowClose() async {
-    if (WindowService.onCloseRequested != null) {
-      WindowService.onCloseRequested!();
-    } else {
-      await windowManager.destroy();
     }
   }
 }

@@ -71,10 +71,13 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
+    final inWindow = DesktopWindowScope.of(context);
+    final body = LayoutBuilder(
       builder: (context, constraints) =>
           constraints.maxWidth >= kSettingsWideMinWidth ? _wide(context, boundedHeight: constraints.hasBoundedHeight) : _narrow(context),
     );
+    if (!inWindow) return body;
+    return ColoredBox(color: context.ax.colors.surface, child: body);
   }
 
   Widget _buildNavGroups(BuildContext context, {required bool chevron}) {

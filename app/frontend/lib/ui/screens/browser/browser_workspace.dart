@@ -128,149 +128,152 @@ class _BrowserWorkspaceState extends State<BrowserWorkspace> {
     final windowChrome = DesktopWindowScope.chromeOf(context);
     return CallbackShortcuts(
       bindings: _shortcuts(),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= kBrowserWideMinWidth;
-          final listPad = EdgeInsets.all(AxPage.paddingFor(box.maxWidth));
-          return ListenableBuilder(
-            listenable: Listenable.merge([_tabs, widget.service, ..._tabs.tabs]),
-            builder: (context, _) {
-              final tab = _tabs.selected;
-              final url = tab.controller.currentUrl;
-              final bookmarked = url != null && widget.service.isBookmarked(url.toString());
-              final onBookmark = tab.canBookmark ? () => _toggleBookmark(tab) : null;
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= kBrowserWideMinWidth;
+            final listPad = EdgeInsets.all(AxPage.paddingFor(box.maxWidth));
+            return ListenableBuilder(
+              listenable: Listenable.merge([_tabs, widget.service, ..._tabs.tabs]),
+              builder: (context, _) {
+                final tab = _tabs.selected;
+                final url = tab.controller.currentUrl;
+                final bookmarked = url != null && widget.service.isBookmarked(url.toString());
+                final onBookmark = tab.canBookmark ? () => _toggleBookmark(tab) : null;
 
-              // Only the new-tab view uses this, and working it out walks the
-              // whole history - so don't do it on every progress tick.
-              final mostVisited = tab.view == BrowserTabView.newTab ? widget.service.mostVisited() : const <BrowserVisit>[];
-              final bookmarks = tab.view == BrowserTabView.newTab ? widget.service.bookmarks : const <BrowserBookmark>[];
-              final Widget page = _PageArea(
-                tabs: _tabs,
-                wide: wide,
-                mostVisited: mostVisited,
-                bookmarks: bookmarks,
-                onFocusOmnibox: () => _omniboxFocus.requestFocus(),
-                onOpenBookmarks: () => _show(_BrowserPane.bookmarks),
-              );
+                // Only the new-tab view uses this, and working it out walks the
+                // whole history - so don't do it on every progress tick.
+                final mostVisited = tab.view == BrowserTabView.newTab ? widget.service.mostVisited() : const <BrowserVisit>[];
+                final bookmarks = tab.view == BrowserTabView.newTab ? widget.service.bookmarks : const <BrowserBookmark>[];
+                final Widget page = _PageArea(
+                  tabs: _tabs,
+                  wide: wide,
+                  mostVisited: mostVisited,
+                  bookmarks: bookmarks,
+                  onFocusOmnibox: () => _omniboxFocus.requestFocus(),
+                  onOpenBookmarks: () => _show(_BrowserPane.bookmarks),
+                );
 
-              Widget topBar() {
-                if (wide && windowChrome != null) {
-                  return GestureDetector(
-                    onPanStart: windowChrome.onDragStart,
-                    onPanUpdate: windowChrome.onDragUpdate,
-                    onPanEnd: (_) => windowChrome.onDragEnd(),
-                    onPanCancel: windowChrome.onDragEnd,
-                    onDoubleTap: windowChrome.onDoubleTap,
-                    behavior: HitTestBehavior.translucent,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.move,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.sm, 0),
-                        child: Row(
-                          children: [
-                            windowChrome.trafficLights,
-                            SizedBox(width: ax.space.md),
-                            Expanded(child: BrowserTabStrip(tabs: _tabs)),
-                          ],
+                Widget topBar() {
+                  if (wide && windowChrome != null) {
+                    return GestureDetector(
+                      onPanStart: windowChrome.onDragStart,
+                      onPanUpdate: windowChrome.onDragUpdate,
+                      onPanEnd: (_) => windowChrome.onDragEnd(),
+                      onPanCancel: windowChrome.onDragEnd,
+                      onDoubleTap: windowChrome.onDoubleTap,
+                      behavior: HitTestBehavior.translucent,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.move,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.sm, 0),
+                          child: Row(
+                            children: [
+                              windowChrome.trafficLights,
+                              SizedBox(width: ax.space.md),
+                              Expanded(child: BrowserTabStrip(tabs: _tabs)),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
+                    );
+                  }
+                  if (wide) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.sm, 0),
+                      child: BrowserTabStrip(tabs: _tabs),
+                    );
+                  }
+                  return const SizedBox.shrink();
                 }
-                if (wide) {
-                  return Padding(
-                    padding: EdgeInsets.fromLTRB(ax.space.md, ax.space.xs, ax.space.sm, 0),
-                    child: BrowserTabStrip(tabs: _tabs),
-                  );
-                }
-                return const SizedBox.shrink();
-              }
 
-              final Widget browse = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (wide) ...[
-                    topBar(),
-                    SizedBox(height: ax.space.xs),
-                  ] else if (windowChrome != null)
-                    DesktopWindowDragBar(chrome: windowChrome, height: 32, bottomBorderColor: Colors.transparent),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: wide ? ax.space.md : ax.space.sm).copyWith(top: wide ? 0 : ax.space.xs),
-                    child: wide
-                        ? BrowserChromeWide(
-                            tab: tab,
-                            bookmarked: bookmarked,
-                            onBookmark: onBookmark,
-                            onMenu: _onMenu,
-                            service: widget.service,
-                            omniboxFocusNode: _omniboxFocus,
-                            canNewTab: !_tabs.atCap,
-                          )
-                        : BrowserChromeNarrow(
-                            tab: tab,
-                            tabCount: _tabs.tabs.length,
-                            bookmarked: bookmarked,
-                            onBookmark: onBookmark,
-                            onMenu: _onMenu,
-                            onShowTabs: () => _show(_BrowserPane.tabs),
-                            service: widget.service,
-                            omniboxFocusNode: _omniboxFocus,
-                            canNewTab: !_tabs.atCap,
-                          ),
-                  ),
-                  SizedBox(height: ax.space.xs),
-                  BrowserProgressLine(tab: tab),
-                  Expanded(child: page),
-                ],
-              );
-
-              Widget wrapPane(Widget pane) {
-                final content = Padding(padding: listPad, child: pane);
-                if (windowChrome == null) return content;
-                return Column(
+                final Widget browse = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DesktopWindowDragBar(chrome: windowChrome),
-                    Expanded(child: content),
+                    if (wide) ...[
+                      topBar(),
+                      SizedBox(height: ax.space.xs),
+                    ] else if (windowChrome != null)
+                      DesktopWindowDragBar(chrome: windowChrome, height: 32, bottomBorderColor: Colors.transparent),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: wide ? ax.space.md : ax.space.sm).copyWith(top: wide ? 0 : ax.space.xs),
+                      child: wide
+                          ? BrowserChromeWide(
+                              tab: tab,
+                              bookmarked: bookmarked,
+                              onBookmark: onBookmark,
+                              onMenu: _onMenu,
+                              service: widget.service,
+                              omniboxFocusNode: _omniboxFocus,
+                              canNewTab: !_tabs.atCap,
+                            )
+                          : BrowserChromeNarrow(
+                              tab: tab,
+                              tabCount: _tabs.tabs.length,
+                              bookmarked: bookmarked,
+                              onBookmark: onBookmark,
+                              onMenu: _onMenu,
+                              onShowTabs: () => _show(_BrowserPane.tabs),
+                              service: widget.service,
+                              omniboxFocusNode: _omniboxFocus,
+                              canNewTab: !_tabs.atCap,
+                            ),
+                    ),
+                    SizedBox(height: ax.space.xs),
+                    BrowserProgressLine(tab: tab),
+                    Expanded(child: page),
                   ],
                 );
-              }
 
-              final Widget? other = switch (_pane) {
-                _BrowserPane.page => null,
-                _BrowserPane.tabs => wrapPane(
-                  BrowserTabList(tabs: _tabs, onPick: () => _show(_BrowserPane.page), onDone: () => _show(_BrowserPane.page)),
-                ),
-                _BrowserPane.history => wrapPane(
-                  BrowserHistoryPage(
-                    service: widget.service,
-                    onBack: () => _show(_BrowserPane.page),
-                    onOpen: _openHere,
-                    onOpenNewTab: _tabs.atCap ? null : _openInNewTab,
+                Widget wrapPane(Widget pane) {
+                  final content = Padding(padding: listPad, child: pane);
+                  if (windowChrome == null) return content;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DesktopWindowDragBar(chrome: windowChrome),
+                      Expanded(child: content),
+                    ],
+                  );
+                }
+
+                final Widget? other = switch (_pane) {
+                  _BrowserPane.page => null,
+                  _BrowserPane.tabs => wrapPane(
+                    BrowserTabList(tabs: _tabs, onPick: () => _show(_BrowserPane.page), onDone: () => _show(_BrowserPane.page)),
                   ),
-                ),
-                _BrowserPane.bookmarks => wrapPane(
-                  BrowserBookmarksPage(
-                    service: widget.service,
-                    onBack: () => _show(_BrowserPane.page),
-                    onOpen: _openHere,
-                    onOpenNewTab: _tabs.atCap ? null : _openInNewTab,
+                  _BrowserPane.history => wrapPane(
+                    BrowserHistoryPage(
+                      service: widget.service,
+                      onBack: () => _show(_BrowserPane.page),
+                      onOpen: _openHere,
+                      onOpenNewTab: _tabs.atCap ? null : _openInNewTab,
+                    ),
                   ),
-                ),
-              };
-              // Wide windows keep the pages loaded behind History and Bookmarks;
-              // narrow ones let go of them (phones are short on memory).
-              if (!wide) return other ?? browse;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Offstage(offstage: other != null, child: browse),
-                  if (other != null) Positioned.fill(child: other),
-                ],
-              );
-            },
-          );
-        },
+                  _BrowserPane.bookmarks => wrapPane(
+                    BrowserBookmarksPage(
+                      service: widget.service,
+                      onBack: () => _show(_BrowserPane.page),
+                      onOpen: _openHere,
+                      onOpenNewTab: _tabs.atCap ? null : _openInNewTab,
+                    ),
+                  ),
+                };
+                // Wide windows keep the pages loaded behind History and Bookmarks;
+                // narrow ones let go of them (phones are short on memory).
+                if (!wide) return other ?? browse;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Offstage(offstage: other != null, child: browse),
+                    if (other != null) Positioned.fill(child: other),
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

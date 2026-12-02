@@ -90,10 +90,14 @@ enum DeskSnap {
 /// Smallest a window may be resized to.
 const Size kDeskMinWindow = Size(340, 260);
 
-/// One open window in Desktop mode. Each destination has at most one.
-class DeskWindow {
-  DeskWindow({required this.section, required this.rect, required this.z});
+/// Whether [s] supports opening multiple independent windows (e.g. via Cmd/Ctrl+N).
+bool supportsMultipleWindows(AxSection s) => s == AxSection.browser || s == AxSection.files || s == AxSection.terminal;
 
+/// One open window in Desktop mode.
+class DeskWindow {
+  DeskWindow({String? id, required this.section, required this.rect, required this.z}) : id = id ?? section.name;
+
+  final String id;
   final AxSection section;
   Rect rect;
   int z;
@@ -116,6 +120,7 @@ class DeskWindow {
 /// Pure geometry and bookkeeping, no widgets, so it can be unit tested.
 class DesktopWindows extends ChangeNotifier {
   final List<DeskWindow> _windows = [];
+  final Map<AxSection, int> _instanceCounts = {};
   int _z = 0;
   bool _launcherOpen = false;
   bool _seeded = false;
@@ -368,8 +373,21 @@ class DesktopWindows extends ChangeNotifier {
   Map<AxSection, Rect> get geometry => {for (final w in _windows) w.section: w.restoreRect ?? w.rect};
 
   DeskWindow? windowFor(AxSection s) {
+    DeskWindow? best;
     for (final w in _windows) {
-      if (w.section == s) return w;
+      if (w.section == s && (best == null || w.z > best.z)) best = w;
+    }
+    return best;
+  }
+
+  List<DeskWindow> windowsFor(AxSection s) => [
+    for (final w in _windows)
+      if (w.section == s) w,
+  ];
+
+  DeskWindow? windowById(String id) {
+    for (final w in _windows) {
+      if (w.id == id) return w;
     }
     return null;
   }
@@ -377,14 +395,17 @@ class DesktopWindows extends ChangeNotifier {
   bool isOpen(AxSection s) => windowFor(s) != null;
 
   /// The front-most window that isn't minimized.
-  AxSection? get front {
+  DeskWindow? get frontWindow {
     DeskWindow? best;
     for (final w in _windows) {
       if (w.minimized) continue;
       if (best == null || w.z > best.z) best = w;
     }
-    return best?.section;
+    return best;
   }
+
+  /// The front-most section that isn't minimized.
+  AxSection? get front => frontWindow?.section;
 
   /// Destinations currently on screen (open and not minimized).
   Set<AxSection> get visible => {
@@ -440,20 +461,39 @@ class DesktopWindows extends ChangeNotifier {
     return Rect.fromLTWH(60.0 + (n % 6) * 32, 20.0 + (n % 6) * 26, width, height);
   }
 
-  void _add(AxSection s, Rect r) => _windows.add(DeskWindow(section: s, rect: _clamp(r), z: ++_z));
+  String _nextId(AxSection s) {
+    if (!isOpen(s)) return s.name;
+    var n = _instanceCounts[s] ?? 1;
+    String candidate;
+    do {
+      n++;
+      candidate = '${s.name}-$n';
+    } while (windowById(candidate) != null);
+    _instanceCounts[s] = n;
+    return candidate;
+  }
+
+  Rect _defaultRectFor(int n) {
+    final width = math.max(kDeskMinWindow.width, math.min(980.0, area.width - 64));
+    final height = math.max(kDeskMinWindow.height, math.min(590.0, area.height - 40));
+    final maxLeft = math.max(0.0, area.width - width);
+    final maxTop = math.max(0.0, area.height - height);
+    final left = math.min(maxLeft, 32.0 + (n % 6) * 28);
+    final top = math.min(maxTop, 16.0 + (n % 6) * 24);
+    return Rect.fromLTWH(left, top, width, height);
+  }
+
+  DeskWindow _add(AxSection s, Rect r, {String? id}) {
+    final w = DeskWindow(id: id ?? _nextId(s), section: s, rect: _clamp(r), z: ++_z);
+    _windows.add(w);
+    return w;
+  }
 
   /// Opens [s] (or brings it back from the dock) in front of the others.
   void open(AxSection s) {
     final w = windowFor(s);
     if (w == null) {
-      final n = _windows.length;
-      final width = math.max(kDeskMinWindow.width, math.min(980.0, area.width - 64));
-      final height = math.max(kDeskMinWindow.height, math.min(590.0, area.height - 40));
-      final maxLeft = math.max(0.0, area.width - width);
-      final maxTop = math.max(0.0, area.height - height);
-      final left = math.min(maxLeft, 32.0 + (n % 6) * 28);
-      final top = math.min(maxTop, 16.0 + (n % 6) * 24);
-      _add(s, Rect.fromLTWH(left, top, width, height));
+      _add(s, _defaultRectFor(_windows.length));
       SoundEffects.play(AxSound.windowOpen);
     } else {
       if (w.minimized) SoundEffects.play(AxSound.windowOpen);
@@ -462,6 +502,31 @@ class DesktopWindows extends ChangeNotifier {
     }
     _launcherOpen = false;
     notifyListeners();
+  }
+
+  /// Opens a brand-new window instance of [s] when [supportsMultipleWindows]
+  /// is true (e.g. Browser, Files, Terminal); otherwise behaves like [open].
+  DeskWindow newWindow(AxSection s) {
+    if (!supportsMultipleWindows(s) && isOpen(s)) {
+      open(s);
+      return windowFor(s)!;
+    }
+    final w = _add(s, _defaultRectFor(_windows.length));
+    SoundEffects.play(AxSound.windowOpen);
+    _launcherOpen = false;
+    notifyListeners();
+    return w;
+  }
+
+  /// Brings window [id] to the front. Returns true if stacking changed.
+  bool focusId(String id) {
+    final w = windowById(id);
+    if (w == null) return false;
+    if (w.z == _z && !w.minimized) return false;
+    w.minimized = false;
+    w.z = ++_z;
+    notifyListeners();
+    return true;
   }
 
   /// Raises [s] to the front. Returns false if it already was.
@@ -540,8 +605,16 @@ class DesktopWindows extends ChangeNotifier {
 
   void minimize(AxSection s) {
     final w = windowFor(s);
-    if (w == null) return;
-    _removeFromDock(s);
+    if (w != null) _minimizeWindow(w);
+  }
+
+  void minimizeId(String id) {
+    final w = windowById(id);
+    if (w != null) _minimizeWindow(w);
+  }
+
+  void _minimizeWindow(DeskWindow w) {
+    if (windowsFor(w.section).length == 1) _removeFromDock(w.section);
     w.minimized = true;
     notifyListeners();
   }
@@ -554,17 +627,34 @@ class DesktopWindows extends ChangeNotifier {
     notifyListeners();
   }
 
+  void closeId(String id) {
+    final w = windowById(id);
+    if (w == null) return;
+    if (windowsFor(w.section).length == 1) _removeFromDock(w.section);
+    _windows.removeWhere((item) => item.id == id);
+    SoundEffects.play(AxSound.windowClose);
+    notifyListeners();
+  }
+
   void toggleMaximize(AxSection s) {
     final w = windowFor(s);
-    if (w == null) return;
+    if (w != null) _toggleMaximizeWindow(w);
+  }
+
+  void toggleMaximizeId(String id) {
+    final w = windowById(id);
+    if (w != null) _toggleMaximizeWindow(w);
+  }
+
+  void _toggleMaximizeWindow(DeskWindow w) {
     w.isDragging = false;
     if (w.maximized) {
-      _removeFromDock(s);
+      if (windowsFor(w.section).length == 1) _removeFromDock(w.section);
       w.rect = _clamp(w.restoreRect ?? Rect.fromLTWH(60, 20, math.min(820, area.width - 120), math.min(580, area.height - 40)));
       w.restoreRect = null;
       w.snapped = DeskSnap.none;
     } else {
-      _removeFromDock(s);
+      if (windowsFor(w.section).length == 1) _removeFromDock(w.section);
       w.restoreRect = w.rect;
       w.snapped = DeskSnap.maximize;
       w.rect = snapRect(DeskSnap.maximize)!;
@@ -623,9 +713,17 @@ class DesktopWindows extends ChangeNotifier {
 
   void startMove(AxSection s) {
     final w = windowFor(s);
-    if (w == null) return;
+    if (w != null) _startMoveWindow(w);
+  }
+
+  void startMoveId(String id) {
+    final w = windowById(id);
+    if (w != null) _startMoveWindow(w);
+  }
+
+  void _startMoveWindow(DeskWindow w) {
     w.isDragging = true;
-    _draggingSection = s;
+    _draggingSection = w.section;
     _pulled = Offset.zero;
     _needZoneExit = false;
     _clearDwell();
@@ -639,7 +737,16 @@ class DesktopWindows extends ChangeNotifier {
   /// [kDeskUnsnapDistance].
   void move(AxSection s, Offset delta, {Offset? pointer, bool? altPressed}) {
     final w = windowFor(s);
-    if (w == null) return;
+    if (w != null) _moveWindow(w, delta, pointer: pointer, altPressed: altPressed);
+  }
+
+  void moveId(String id, Offset delta, {Offset? pointer, bool? altPressed}) {
+    final w = windowById(id);
+    if (w != null) _moveWindow(w, delta, pointer: pointer, altPressed: altPressed);
+  }
+
+  void _moveWindow(DeskWindow w, Offset delta, {Offset? pointer, bool? altPressed}) {
+    final s = w.section;
     w.isDragging = true;
     _draggingSection = s;
     _pulled += delta;
@@ -650,7 +757,7 @@ class DesktopWindows extends ChangeNotifier {
       }
       // Pulled out: undock if docked, back to the floating size under the
       // pointer, and no re-snap until the pointer has left the zones.
-      _removeFromDock(s);
+      if (windowsFor(s).length == 1) _removeFromDock(s);
       final restore = w.restoreRect!;
       w.restoreRect = null;
       w.snapped = DeskSnap.none;
@@ -707,11 +814,15 @@ class DesktopWindows extends ChangeNotifier {
 
   /// Ends a title-bar drag. Snaps or docks [s] only if the pointer had dwelled
   /// in a zone; otherwise (released outside, or moved out first) nothing happens.
-  void endMove(AxSection s) {
-    final w = windowFor(s);
+  void endMove(AxSection s) => _endMoveWindow(windowFor(s));
+
+  void endMoveId(String id) => _endMoveWindow(windowById(id));
+
+  void _endMoveWindow(DeskWindow? w) {
     final pendingDock = _dockTarget;
     final pendingSnap = _snap;
     if (w != null) {
+      final s = w.section;
       w.isDragging = false;
       if (pendingDock != null && snapEnabled) {
         dockWindow(s, target: pendingDock.target, side: pendingDock.side);
@@ -726,7 +837,7 @@ class DesktopWindows extends ChangeNotifier {
         } else {
           final target = snapRect(pendingSnap);
           if (target != null) {
-            _removeFromDock(s);
+            if (windowsFor(s).length == 1) _removeFromDock(s);
             w.restoreRect = w.rect;
             w.snapped = pendingSnap;
             w.rect = target;
@@ -763,24 +874,33 @@ class DesktopWindows extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startResize(AxSection s) {
-    final w = windowFor(s);
+  void startResize(AxSection s) => _startResizeWindow(windowFor(s));
+
+  void startResizeId(String id) => _startResizeWindow(windowById(id));
+
+  void _startResizeWindow(DeskWindow? w) {
     if (w == null) return;
     w.isDragging = true;
     notifyListeners();
   }
 
-  void endResize(AxSection s) {
-    final w = windowFor(s);
+  void endResize(AxSection s) => _endResizeWindow(windowFor(s));
+
+  void endResizeId(String id) => _endResizeWindow(windowById(id));
+
+  void _endResizeWindow(DeskWindow? w) {
     if (w == null) return;
     w.isDragging = false;
     notifyListeners();
   }
 
-  void resize(AxSection s, Offset delta) {
-    final w = windowFor(s);
+  void resize(AxSection s, Offset delta) => _resizeWindow(windowFor(s), delta);
+
+  void resizeId(String id, Offset delta) => _resizeWindow(windowById(id), delta);
+
+  void _resizeWindow(DeskWindow? w, Offset delta) {
     if (w == null) return;
-    _removeFromDock(s);
+    if (windowsFor(w.section).length == 1) _removeFromDock(w.section);
     w.isDragging = true;
     w.restoreRect = null;
     w.snapped = DeskSnap.none;
@@ -858,16 +978,42 @@ class _DesktopModeViewState extends State<DesktopModeView> {
   List<AxSection> _switcherApps = [];
   int _switcherIndex = 0;
 
+  final Map<String, Widget> _extraHosts = {};
+
   @override
   void initState() {
     super.initState();
+    widget.windows.addListener(_pruneExtraHosts);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
   }
 
   @override
+  void didUpdateWidget(covariant DesktopModeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.windows != widget.windows) {
+      oldWidget.windows.removeListener(_pruneExtraHosts);
+      widget.windows.addListener(_pruneExtraHosts);
+      _pruneExtraHosts();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.windows.removeListener(_pruneExtraHosts);
+    _extraHosts.clear();
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     super.dispose();
+  }
+
+  void _pruneExtraHosts() {
+    if (_extraHosts.isEmpty) return;
+    final activeIds = {for (final w in widget.windows.windows) w.id};
+    _extraHosts.removeWhere((id, _) => !activeIds.contains(id));
+  }
+
+  Widget _contentForWindow(DeskWindow w) {
+    if (w.id == w.section.name) return widget.buildContent(w.section);
+    return _extraHosts.putIfAbsent(w.id, () => KeyedSubtree(key: ValueKey('extra-${w.id}'), child: buildIsolatedDestination(w.section)));
   }
 
   bool _handleKeyEvent(KeyEvent event) {
@@ -954,6 +1100,16 @@ class _DesktopModeViewState extends State<DesktopModeView> {
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     final isSnapModifier = isAlt && (isMac ? isMeta : isCtrl);
     final front = widget.windows.front;
+
+    // 3a. Cmd/Ctrl+N opens a new window instance of the focused multi-instance app
+    // (or Browser if none / singleton is focused).
+    final isPrimaryMod = isMac ? (isMeta && !isCtrl) : (isCtrl && !isMeta);
+    if (!yieldsKeys && isPrimaryMod && !isAlt && !isShift && event.logicalKey == LogicalKeyboardKey.keyN) {
+      final target = (front != null && supportsMultipleWindows(front)) ? front : AxSection.browser;
+      widget.windows.newWindow(target);
+      widget.onFocus(target);
+      return true;
+    }
 
     if (!yieldsKeys && front != null && isSnapModifier) {
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
@@ -1078,7 +1234,7 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     widget.windows.fitTo(box.biggest);
-                    final front = widget.windows.front;
+                    final frontId = widget.windows.frontWindow?.id;
                     final ghost = widget.windows.snapPreview;
                     return Stack(
                       clipBehavior: Clip.none,
@@ -1093,14 +1249,14 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                               // Minimized windows stay mounted (offstage) so a
                               // terminal session or half-typed form survives.
                               ? Offstage(
-                                  key: ValueKey('win-${w.section.name}'),
+                                  key: ValueKey('win-${w.id}'),
                                   child: TickerMode(
                                     enabled: false,
-                                    child: SizedBox(width: w.rect.width, height: w.rect.height, child: widget.buildContent(w.section)),
+                                    child: SizedBox(width: w.rect.width, height: w.rect.height, child: _contentForWindow(w)),
                                   ),
                                 )
                               : AnimatedPositioned(
-                                  key: ValueKey('win-${w.section.name}'),
+                                  key: ValueKey('win-${w.id}'),
                                   duration: w.isDragging ? Duration.zero : const Duration(milliseconds: 200),
                                   curve: Curves.easeOutCubic,
                                   left: w.rect.left,
@@ -1109,10 +1265,10 @@ class _DesktopModeViewState extends State<DesktopModeView> {
                                   height: w.rect.height,
                                   child: _Window(
                                     window: w,
-                                    focused: w.section == front,
+                                    focused: w.id == frontId,
                                     windows: widget.windows,
                                     onFocus: widget.onFocus,
-                                    child: widget.buildContent(w.section),
+                                    child: _contentForWindow(w),
                                   ),
                                 ),
                         for (final splitter in widget.windows.dockSplitters)
@@ -2005,28 +2161,29 @@ class _Window extends StatelessWidget {
     final ax = context.ax;
     final c = ax.colors;
     final s = window.section;
+    final id = window.id;
     final label = axSectionLabels[s]!;
     void focus() {
-      if (windows.focus(s)) onFocus(s);
+      if (windows.focusId(id)) onFocus(s);
     }
 
     final trafficLights = _TrafficLights(
       label: label,
       focused: focused,
       maximized: window.maximized,
-      onClose: () => windows.close(s),
-      onMinimize: () => windows.minimize(s),
-      onMaximize: () => windows.toggleMaximize(s),
+      onClose: () => windows.closeId(id),
+      onMinimize: () => windows.minimizeId(id),
+      onMaximize: () => windows.toggleMaximizeId(id),
     );
     void onDragStart(DragStartDetails _) {
       focus();
-      windows.startMove(s);
+      windows.startMoveId(id);
     }
 
     void onDragUpdate(DragUpdateDetails d) =>
-        windows.move(s, d.delta, pointer: window.rect.topLeft + d.localPosition, altPressed: HardwareKeyboard.instance.isAltPressed);
-    void onDragEnd() => windows.endMove(s);
-    void onDoubleTap() => windows.toggleMaximize(s);
+        windows.moveId(id, d.delta, pointer: window.rect.topLeft + d.localPosition, altPressed: HardwareKeyboard.instance.isAltPressed);
+    void onDragEnd() => windows.endMoveId(id);
+    void onDoubleTap() => windows.toggleMaximizeId(id);
 
     final chrome = DesktopWindowChrome(
       trafficLights: trafficLights,
@@ -2072,10 +2229,10 @@ class _Window extends StatelessWidget {
                     right: 0,
                     bottom: 0,
                     child: GestureDetector(
-                      onPanStart: (_) => windows.startResize(s),
-                      onPanUpdate: (d) => windows.resize(s, d.delta),
-                      onPanEnd: (_) => windows.endResize(s),
-                      onPanCancel: () => windows.endResize(s),
+                      onPanStart: (_) => windows.startResizeId(id),
+                      onPanUpdate: (d) => windows.resizeId(id, d.delta),
+                      onPanEnd: (_) => windows.endResizeId(id),
+                      onPanCancel: () => windows.endResizeId(id),
                       child: MouseRegion(
                         cursor: SystemMouseCursors.resizeDownRight,
                         child: SizedBox(
@@ -2352,6 +2509,7 @@ class _Dock extends StatelessWidget {
     final pinned = prefs.isPinned(s);
     final choice = await showDeskMenu(context, at, [
       DeskMenuItem('open', open ? 'Show $label' : 'Open $label', axSectionIcons[s]!),
+      if (supportsMultipleWindows(s)) const DeskMenuItem('new_window', 'New window', Icons.open_in_new_rounded),
       if (open) const DeskMenuItem('close', 'Close window', Icons.close),
       DeskMenuItem('pin', pinned ? 'Remove from dock' : 'Keep in dock', pinned ? Icons.push_pin_outlined : Icons.push_pin),
       const DeskMenuItem('customize', 'Customize dock…', Icons.dock_outlined),
@@ -2360,6 +2518,8 @@ class _Dock extends StatelessWidget {
     switch (choice) {
       case 'open':
         onOpen(s);
+      case 'new_window':
+        windows.newWindow(s);
       case 'close':
         windows.close(s);
       case 'pin':

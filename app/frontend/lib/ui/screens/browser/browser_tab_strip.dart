@@ -56,10 +56,11 @@ class _BrowserTabStripState extends State<BrowserTabStrip> {
           final each = (room / list.length - ax.space.xs).clamp(kBrowserTabMinWidth, kBrowserTabMaxWidth);
           return Row(
             children: [
-              Expanded(
+              Flexible(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < list.length; i++) ...[
                         Padding(

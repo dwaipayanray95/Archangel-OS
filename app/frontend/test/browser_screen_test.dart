@@ -636,5 +636,12 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('tab-t2')), findsOneWidget);
     });
+
+    testWidgets('new tab + button sits right next to the last tab, not on the far right', (tester) async {
+      await pumpBrowser(tester, size: const Size(1400, 900));
+      final tabRight = tester.getRect(find.byKey(const ValueKey('tab-t1'))).right;
+      final addLeft = tester.getRect(find.byTooltip('New tab')).left;
+      expect(addLeft - tabRight, lessThan(24));
+    });
   });
 }

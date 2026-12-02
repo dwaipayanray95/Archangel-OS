@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
 import '../../screens/browser_screen.dart';
@@ -9,6 +10,7 @@ import '../../screens/monitoring_screen.dart';
 import '../../screens/overview_screen.dart';
 import '../../screens/settings_screen.dart';
 import '../../screens/terminal_screen.dart';
+import '../../services/files_service.dart';
 
 const axSectionIcons = <AxSection, IconData>{
   AxSection.home: Icons.home_outlined,
@@ -43,4 +45,12 @@ Widget buildDestination(AxSection section) => switch (section) {
   AxSection.activity => const MonitoringScreen(),
   AxSection.services => const DevopsScreen(),
   AxSection.settings => const SettingsScreen(),
+};
+
+/// Builds a fresh, isolated widget tree for an extra multi-instance window
+/// (e.g. a second Browser, Files, or Terminal window). Disposes its own
+/// scoped providers automatically when the window closes.
+Widget buildIsolatedDestination(AxSection section) => switch (section) {
+  AxSection.files => ChangeNotifierProvider<FilesService>(create: (_) => FilesService(), child: const FilesScreen()),
+  _ => buildDestination(section),
 };

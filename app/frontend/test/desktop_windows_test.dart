@@ -526,4 +526,31 @@ void main() {
       expect(d.windowFor(AxSection.terminal)!.rect.left, closeTo(d.windowFor(AxSection.home)!.rect.right + 4, 0.01));
     });
   });
+
+  group('multi-instance windows', () {
+    test('newWindow opens multiple independent instances for Browser, Files, and Terminal', () {
+      final d = desk()
+        ..open(AxSection.browser)
+        ..newWindow(AxSection.browser)
+        ..open(AxSection.files)
+        ..newWindow(AxSection.files);
+
+      final browsers = d.windowsFor(AxSection.browser);
+      expect(browsers.map((w) => w.id).toList(), ['browser', 'browser-2']);
+      expect(d.frontWindow!.id, 'files-2');
+
+      d.focusId('browser');
+      expect(d.frontWindow!.id, 'browser');
+
+      d.closeId('browser-2');
+      expect(d.windowsFor(AxSection.browser).map((w) => w.id).toList(), ['browser']);
+    });
+
+    test('newWindow keeps singletons like Settings as a single window', () {
+      final d = desk()
+        ..open(AxSection.settings)
+        ..newWindow(AxSection.settings);
+      expect(d.windowsFor(AxSection.settings), hasLength(1));
+    });
+  });
 }
